@@ -1,0 +1,40 @@
+# qw-claw
+
+从 0 到 1 实现 Harness Agent，接入企业微信。
+
+## 项目简介
+
+本项目旨在实现一个自主决策的 Harness Agent，通过企业微信机器人进行交互。核心思路是让 Agent 在 MainLoop 中循环执行「感知 - 决策 - 行动」，调用工具完成用户下达的任务，并借助上下文管理控制 Token、动态组装 Prompt，最终通过企业微信回调与用户进行对话。
+
+## 目录结构
+
+```
+qw-claw/
+├── cmd/
+│   └── claw/
+│       └── main.go             # 程序入口
+├── internal/
+│   ├── engine/                 # MainLoop 核心实现
+│   ├── provider/               # 大模型接口抽象与具体厂商 SDK 实现
+│   ├── context/                # Token 监控、Prompt 动态组装
+│   ├── tools/                  # 工具注册表、Middleware、基础极简工具(bash/edit等)
+│   ├── memory/                 # 基于文件系统的记忆状态存取
+│   └── qw/                     # 企业微信机器人交互回调
+├── go.mod
+└── README.md
+```
+
+## 快速开始
+
+```bash
+go run cmd/claw/main.go
+```
+
+## 模块说明
+
+- **engine**：Agent 主循环，负责驱动整个「感知 - 决策 - 行动」流程。
+- **provider**：抽象大模型接口，并实现具体厂商的 SDK 接入。
+- **context**：管理上下文，负责 Token 监控与 Prompt 动态组装。
+- **tools**：工具注册表与中间件，内置 bash、edit 等基础极简工具。
+- **memory**：基于文件系统实现记忆状态的持久化存取。
+- **qw**：企业微信机器人的消息回调与交互处理。
