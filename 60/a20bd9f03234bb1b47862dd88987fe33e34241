@@ -1,0 +1,16 @@
+cmd/claw/main.go
+  h_1cd5b46290d715 4,6-7,9,12-46,50-61
+internal/engine/loop.go
+  h_1cd5b46290d715 1-101
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "60a20bd9f03234bb1b47862dd88987fe33e34241",
+  "prompts": {},
+  "humans": {
+    "h_1cd5b46290d715": {
+      "author": "Zach <cszmzh@gmail.com>"
+    }
+  }
+}
