@@ -1,0 +1,14 @@
+internal/provider/interface.go
+  h_1cd5b46290d715 1-11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "16067a72be039aa381763f21d3bbc128bd996881",
+  "prompts": {},
+  "humans": {
+    "h_1cd5b46290d715": {
+      "author": "Zach <cszmzh@gmail.com>"
+    }
+  }
+}
