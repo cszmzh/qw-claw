@@ -1,0 +1,14 @@
+internal/schema/message.go
+  h_1cd5b46290d715 1-45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8bea7d2dca224b12850bef5fe211178a769aeade",
+  "prompts": {},
+  "humans": {
+    "h_1cd5b46290d715": {
+      "author": "Zach <cszmzh@gmail.com>"
+    }
+  }
+}
