@@ -15,19 +15,23 @@ type AgentEngine struct {
 	Registry tools.Registry
 	// 工作区，作为 Agent 的边界
 	Workdir string
+	// 新增慢思考模式
+	EnableThinking bool
 }
 
-func NewAgentEngine(p provider.LLMProvider, r tools.Registry, workDir string) *AgentEngine {
+func NewAgentEngine(p provider.LLMProvider, r tools.Registry, workDir string, enableThinking bool) *AgentEngine {
 	return &AgentEngine{
-		Provider: p,
-		Registry: r,
-		Workdir:  workDir,
+		Provider:       p,
+		Registry:       r,
+		Workdir:        workDir,
+		EnableThinking: enableThinking,
 	}
 }
 
 // 启动 Agent 生命周期
 func (e *AgentEngine) Run(ctx context.Context, userPrompt string) error {
 	log.Printf("[Engine] Agent 启动，工作区：%s\n", e.Workdir)
+	log.Printf("[Engine] 慢思考模式开关：%v\n", e.EnableThinking)
 
 	// 1. 初始化会话 Context（上下文）
 	contextHistory := []schema.Message{
@@ -48,11 +52,29 @@ func (e *AgentEngine) Run(ctx context.Context, userPrompt string) error {
 		turnCount += 1
 		log.Printf("====== [Turn %d] ======\n", turnCount)
 
+		// ====== 第一阶段：慢思考，取消工具进行强制思考 ======
+		if e.EnableThinking {
+			log.Printf("[Engine][Phase 1] 正在进行慢思考......")
+
+			thinkResponse, err := e.Provider.Generate(ctx, contextHistory, nil)
+			if err != nil {
+				return fmt.Errorf("慢思考失败，请检查模型调用：%w", err)
+			}
+
+			// 追加思考结果到上下文
+			if thinkResponse.Content != "" {
+				fmt.Printf("[思考结果] %s\n", thinkResponse.Content)
+				contextHistory = append(contextHistory, *thinkResponse)
+			}
+		}
+
+		// ====== 第二阶段，带工具的请求 ======
+		// 发起模型请求（Reasoning）
+		log.Printf("[Engine][Phase 2] 正在思考 Reasoning......")
+
 		// 获取工具定义
 		availableTools := e.Registry.GetAvailableTools()
 
-		// 发起模型请求（Reasoning）
-		log.Printf("[Engine] 正在思考 Reasoning......")
 		responseMsg, err := e.Provider.Generate(ctx, contextHistory, availableTools)
 		if err != nil {
 			return fmt.Errorf("模型请求失败：%w", err)

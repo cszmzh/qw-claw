@@ -14,7 +14,14 @@ type mockProvider struct {
 }
 
 // 模拟大模型响应
-func (m *mockProvider) Generate(ctx context.Context, msgs []schema.Message, _ []schema.ToolDefinition) (*schema.Message, error) {
+func (m *mockProvider) Generate(ctx context.Context, msgs []schema.Message, tools []schema.ToolDefinition) (*schema.Message, error) {
+	if len(tools) == 0 {
+		return &schema.Message{
+			Role:    schema.RoleAssistant,
+			Content: "【慢思考】目标是检查文件，我不能乱猜，应该要先调用 bash 工具看看",
+		}, nil
+	}
+
 	m.turn++
 	if m.turn == 1 {
 		return &schema.Message{
@@ -35,7 +42,9 @@ func (m *mockProvider) Generate(ctx context.Context, msgs []schema.Message, _ []
 // 模拟 Tool Registry
 type mockRegistry struct{}
 
-func (m *mockRegistry) GetAvailableTools() []schema.ToolDefinition { return nil }
+func (m *mockRegistry) GetAvailableTools() []schema.ToolDefinition {
+	return []schema.ToolDefinition{{Name: "bash"}}
+}
 func (m *mockRegistry) Execute(ctx context.Context, call schema.ToolCall) schema.ToolResult {
 	return schema.ToolResult{
 		ToolCallID: call.ID,
@@ -52,7 +61,7 @@ func main() {
 	p := &mockProvider{}
 	r := &mockRegistry{}
 
-	eng := engine.NewAgentEngine(p, r, workDir)
+	eng := engine.NewAgentEngine(p, r, workDir, true)
 
 	err := eng.Run(context.Background(), " 检查当前目录文件")
 	if err != nil {
