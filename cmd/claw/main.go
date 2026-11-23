@@ -1,80 +1,68 @@
+// cmd/claw/main.go
 package main
 
 import (
 	"context"
-	"fmt"
 	"github.com/cszmzh/qw-claw/internal/engine"
+	"github.com/cszmzh/qw-claw/internal/provider"
 	"github.com/cszmzh/qw-claw/internal/schema"
 	"log"
 	"os"
 )
 
-type mockProvider struct {
-	turn int
-}
-
-// 模拟大模型响应
-func (m *mockProvider) Generate(ctx context.Context, msgs []schema.Message, tools []schema.ToolDefinition) (*schema.Message, error) {
-	if len(tools) == 0 {
-		return &schema.Message{
-			Role:    schema.RoleAssistant,
-			Content: "【慢思考】目标是检查文件，我不能乱猜，应该要先调用 bash 工具看看",
-		}, nil
-	}
-
-	m.turn++
-	if m.turn == 1 {
-		return &schema.Message{
-			Role:    schema.RoleAssistant,
-			Content: "我想看下当前目录有什么文件",
-			ToolCalls: []schema.ToolCall{
-				{ID: "123", Name: "bash", Arguments: []byte(`{"command": "ls -la"}`)},
-			},
-		}, nil
-	}
-
-	return &schema.Message{
-		Role:    schema.RoleAssistant,
-		Content: "我看到了文件列表，里面包含 tencent.txt，任务完成！",
-	}, nil
-}
-
-// 模拟 Tool Registry
+// 伪造的工具注册表 (用于测试 Provider 的工具提取能力)
 type mockRegistry struct{}
 
 func (m *mockRegistry) GetAvailableTools() []schema.ToolDefinition {
-	return []schema.ToolDefinition{{Name: "bash"}}
+	return []schema.ToolDefinition{
+		{
+			Name:        "get_weather",
+			Description: "获取指定城市的当前天气情况。",
+			InputSchema: map[string]interface{}{
+				"type": "object",
+				"properties": map[string]interface{}{
+					"city": map[string]interface{}{
+						"type": "string",
+					},
+				},
+				"required": []string{"city"},
+			},
+		},
+	}
 }
+
 func (m *mockRegistry) Execute(ctx context.Context, call schema.ToolCall) schema.ToolResult {
+	log.Printf("  -> [Mock 工具执行] 获取 %s 的天气中...\n", call.Name)
 	return schema.ToolResult{
 		ToolCallID: call.ID,
-		Output:     "-rw-r--r--  1 user group  234 Oct 24 10:00 tencent.txt\\n",
+		Output:     "API 返回：今天是晴天，气温 25 度。",
 		IsError:    false,
 	}
 }
 
 func main() {
-	fmt.Println("qw-claw 启动入口...")
+	// 确保已设置 API_KEY
+	if os.Getenv("API_KEY") == "" {
+		log.Fatal("请先导出 API_KEY 环境变量")
+	}
 
 	workDir, _ := os.Getwd()
 
-	p := &mockProvider{}
-	r := &mockRegistry{}
+	// 1. 初始化真实的 Provider 大脑
+	// 这里你可以任意切换 NewClaudeProvider 或 NewOpenAIProvider，效果完全一致！
+	llmProvider := provider.NewOpenAIProvider("hy4-flash")
 
-	eng := engine.NewAgentEngine(p, r, workDir, true)
+	// 2. 注入伪造的工具注册表
+	registry := &mockRegistry{}
 
-	err := eng.Run(context.Background(), " 检查当前目录文件")
+	// 3. 实例化并运行引擎，开启 EnableThinking = true (开启慢思考阶段！)
+	eng := engine.NewAgentEngine(llmProvider, registry, workDir, true)
+
+	// 设定测试任务
+	prompt := "我想去深圳前海石公园跑步，帮我查查天气适合吗？"
+
+	err := eng.Run(context.Background(), prompt)
 	if err != nil {
-		log.Fatalf("错误：%v", err)
+		log.Fatalf("引擎运行崩溃: %v", err)
 	}
-
-	// TODO: 1. 初始化模型 Provider
-
-	// TODO: 2. 初始化 Tool Registry
-
-	// TODO: 3. 初始化上下文管理器
-
-	// TODO: 4. 组装并启动核心 Engine
-
-	log.Println("加载完毕")
 }

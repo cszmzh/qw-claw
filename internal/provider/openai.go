@@ -1,0 +1,147 @@
+package provider
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"github.com/cszmzh/qw-claw/internal/schema"
+	"github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v3/option"
+	"github.com/openai/openai-go/v3/shared"
+	"os"
+)
+
+type OpenAIProvider struct {
+	Client openai.Client
+	Model  string
+}
+
+func NewOpenAIProvider(model string) *OpenAIProvider {
+	apiKey := os.Getenv("API_KEY")
+	if apiKey == "" {
+		panic("请设置 API_KEY 环境变量")
+	}
+
+	baseURL := "https://tokenlink.woa.com/openapi/v1"
+	return &OpenAIProvider{
+		Client: openai.NewClient(option.WithAPIKey(apiKey), option.WithBaseURL(baseURL)),
+		Model:  model,
+	}
+}
+
+func (p *OpenAIProvider) Generate(ctx context.Context, msgs []schema.Message, availableTools []schema.ToolDefinition) (*schema.Message, error) {
+	var openaiMsgs []openai.ChatCompletionMessageParamUnion
+
+	// 1. 翻译上下文消息
+	for _, msg := range msgs {
+		switch msg.Role {
+		case schema.RoleSystem:
+			openaiMsgs = append(openaiMsgs, openai.SystemMessage(msg.Content))
+
+		case schema.RoleUser:
+			// 需要判断 ToolCallID 是否为空，指定对应某次工具调用
+			if msg.ToolCallID != "" {
+				openaiMsgs = append(openaiMsgs, openai.ToolMessage(msg.Content, msg.ToolCallID))
+			} else {
+				openaiMsgs = append(openaiMsgs, openai.UserMessage(msg.Content))
+			}
+
+		case schema.RoleAssistant:
+			// 模型回复
+			astParam := openai.ChatCompletionAssistantMessageParam{}
+
+			if msg.Content != "" {
+				astParam.Content = openai.ChatCompletionAssistantMessageParamContentUnion{
+					OfString: openai.String(msg.Content),
+				}
+			}
+
+			// 工具调用
+			if len(msg.ToolCalls) > 0 {
+				var toolCalls []openai.ChatCompletionMessageToolCallUnionParam
+				for _, tc := range msg.ToolCalls {
+					toolCalls = append(toolCalls, openai.ChatCompletionMessageToolCallUnionParam{
+						// OfFunction 对应 GetFunction()，字段类型严格要求为指针
+						OfFunction: &openai.ChatCompletionMessageFunctionToolCallParam{
+							ID:   tc.ID,
+							Type: "function",
+							Function: openai.ChatCompletionMessageFunctionToolCallFunctionParam{
+								Name:      tc.Name,
+								Arguments: string(tc.Arguments),
+							},
+						},
+					})
+				}
+				astParam.ToolCalls = toolCalls
+			}
+
+			openaiMsgs = append(openaiMsgs, openai.ChatCompletionMessageParamUnion{
+				OfAssistant: &astParam,
+			})
+		}
+	}
+
+	// 2. 工具定义
+	var openaiTools []openai.ChatCompletionToolUnionParam
+	for _, toolDef := range availableTools {
+		var params shared.FunctionParameters
+
+		// 尝试直接断言，如果不成功则通过 JSON 往返序列化来保证类型匹配
+		if m, ok := toolDef.InputSchema.(map[string]interface{}); ok {
+			params = shared.FunctionParameters(m)
+		} else {
+			// fallback：JSON 往返序列化
+			b, _ := json.Marshal(toolDef.InputSchema)
+			_ = json.Unmarshal(b, &params)
+		}
+
+		openaiTools = append(openaiTools, openai.ChatCompletionFunctionTool(
+			shared.FunctionDefinitionParam{
+				Name:        toolDef.Name,
+				Description: openai.String(toolDef.Description),
+				Parameters:  params,
+			},
+		))
+	}
+
+	// 3. 构建请求并发送
+	params := openai.ChatCompletionNewParams{
+		Model:    p.Model,
+		Messages: openaiMsgs,
+	}
+
+	// 仅当存在工具时才携带 Tools 字段，避免无工具时把空切片传入，序列化会变成 "tools": []
+	// 这里要注意 nil 切片和空切片的区别
+	// var s []int 为 nil 切片，s == nil 为 true
+	// s := make([]int, 0) 为空切片，s == nil 为 false
+	if len(openaiTools) > 0 {
+		params.Tools = openaiTools
+	}
+
+	resp, err := p.Client.Chat.Completions.New(ctx, params)
+	if err != nil {
+		return nil, fmt.Errorf("API 请求失败: %w", err)
+	}
+	if len(resp.Choices) == 0 {
+		return nil, fmt.Errorf("API 返回了空的 Choices")
+	}
+
+	// 4. 将 API Response 反向翻译为内部 schema.Message
+	choice := resp.Choices[0].Message
+	resultMsg := &schema.Message{
+		Role:    schema.RoleAssistant,
+		Content: choice.Content,
+	}
+
+	for _, tc := range choice.ToolCalls {
+		if tc.Type == "function" {
+			resultMsg.ToolCalls = append(resultMsg.ToolCalls, schema.ToolCall{
+				ID:        tc.ID,
+				Name:      tc.Function.Name,
+				Arguments: []byte(tc.Function.Arguments), // 提取 JSON 字符串字节
+			})
+		}
+	}
+
+	return resultMsg, nil
+}
