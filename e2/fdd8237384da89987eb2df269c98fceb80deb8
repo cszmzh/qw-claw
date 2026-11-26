@@ -1,0 +1,24 @@
+.idea/CopilotChatHistory.xml
+  h_1cd5b46290d715 356-2076,2079
+cmd/claw/main.go
+  h_1cd5b46290d715 29-32,34,38-41
+internal/engine/loop.go
+  h_1cd5b46290d715 10,101-162,164-166,168-171,173-174
+internal/tools/bash.go
+  h_1cd5b46290d715 1-89
+internal/tools/edit_file.go
+  h_1cd5b46290d715 1-172
+internal/tools/write_file.go
+  h_1cd5b46290d715 1-71
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e2fdd8237384da89987eb2df269c98fceb80deb8",
+  "prompts": {},
+  "humans": {
+    "h_1cd5b46290d715": {
+      "author": "Zach <cszmzh@gmail.com>"
+    }
+  }
+}
