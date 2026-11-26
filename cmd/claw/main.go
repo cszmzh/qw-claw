@@ -5,40 +5,10 @@ import (
 	"context"
 	"github.com/cszmzh/qw-claw/internal/engine"
 	"github.com/cszmzh/qw-claw/internal/provider"
-	"github.com/cszmzh/qw-claw/internal/schema"
+	"github.com/cszmzh/qw-claw/internal/tools"
 	"log"
 	"os"
 )
-
-// 伪造的工具注册表 (用于测试 Provider 的工具提取能力)
-type mockRegistry struct{}
-
-func (m *mockRegistry) GetAvailableTools() []schema.ToolDefinition {
-	return []schema.ToolDefinition{
-		{
-			Name:        "get_weather",
-			Description: "获取指定城市的当前天气情况。",
-			InputSchema: map[string]interface{}{
-				"type": "object",
-				"properties": map[string]interface{}{
-					"city": map[string]interface{}{
-						"type": "string",
-					},
-				},
-				"required": []string{"city"},
-			},
-		},
-	}
-}
-
-func (m *mockRegistry) Execute(ctx context.Context, call schema.ToolCall) schema.ToolResult {
-	log.Printf("  -> [Mock 工具执行] 获取 %s 的天气中...\n", call.Name)
-	return schema.ToolResult{
-		ToolCallID: call.ID,
-		Output:     "API 返回：今天是晴天，气温 25 度。",
-		IsError:    false,
-	}
-}
 
 func main() {
 	// 确保已设置 API_KEY
@@ -46,20 +16,24 @@ func main() {
 		log.Fatal("请先导出 API_KEY 环境变量")
 	}
 
+	// 1. 获取工作区路径
 	workDir, _ := os.Getwd()
 
-	// 1. 初始化真实的 Provider 大脑
-	// 这里你可以任意切换 NewClaudeProvider 或 NewOpenAIProvider，效果完全一致！
+	// 2. 初始化真实的 Provider 可以切换 NewClaudeProvider 或 NewOpenAIProvider，效果一致
 	llmProvider := provider.NewOpenAIProvider("hy4-flash")
 
-	// 2. 注入伪造的工具注册表
-	registry := &mockRegistry{}
+	// 3. 初始化 Tool Registry
+	registry := tools.NewRegistry()
 
-	// 3. 实例化并运行引擎，开启 EnableThinking = true (开启慢思考阶段！)
-	eng := engine.NewAgentEngine(llmProvider, registry, workDir, true)
+	// 4. 挂载工具
+	readFileTool := tools.NewReadFileTool(workDir)
+	registry.Register(readFileTool)
 
-	// 设定测试任务
-	prompt := "我想去深圳前海石公园跑步，帮我查查天气适合吗？"
+	// 5. 实例化并运行引擎，开启 EnableThinking = true (开启慢思考阶段！)
+	eng := engine.NewAgentEngine(llmProvider, registry, workDir, false)
+
+	// 6. 用户输入
+	prompt := "看下当前目录下的 README 文件，介绍下这个项目是干嘛的？"
 
 	err := eng.Run(context.Background(), prompt)
 	if err != nil {

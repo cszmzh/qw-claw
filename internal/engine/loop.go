@@ -107,7 +107,7 @@ func (e *AgentEngine) Run(ctx context.Context, userPrompt string) error {
 				log.Printf("  * 工具执行出错：%s\n", result.Output)
 			} else {
 				// 这里有个坑，Go 中对 string 进行 len 返回的是字节数，与 Python 不同
-				log.Printf("  * 工具执行成功，返回字节数：", len(result.Output))
+				log.Printf("  * 工具执行成功，返回字节数：%d", len(result.Output))
 			}
 
 			// 将工具执行的结果追加到上下文
