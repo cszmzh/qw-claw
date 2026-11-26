@@ -26,14 +26,19 @@ func main() {
 	registry := tools.NewRegistry()
 
 	// 4. 挂载工具
-	readFileTool := tools.NewReadFileTool(workDir)
-	registry.Register(readFileTool)
+	registry.Register(tools.NewReadFileTool(workDir))
+	registry.Register(tools.NewWriteFileTool(workDir))
+	registry.Register(tools.NewBashTool(workDir))
+	registry.Register(tools.NewEditFileTool(workDir))
 
-	// 5. 实例化并运行引擎，开启 EnableThinking = true (开启慢思考阶段！)
+	// 5. 实例化并运行引擎，enableThinking 是否开启慢思考
 	eng := engine.NewAgentEngine(llmProvider, registry, workDir, false)
 
 	// 6. 用户输入
-	prompt := "看下当前目录下的 README 文件，介绍下这个项目是干嘛的？"
+	prompt := `
+    我当前目录下有 go.mod / README.md 两个文件。
+    为了节省时间，请你同时一次性读取这两个文件，并将它们的内容综合起来，告诉我它们分别记录了什么领域的信息。
+    `
 
 	err := eng.Run(context.Background(), prompt)
 	if err != nil {
