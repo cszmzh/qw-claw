@@ -16,13 +16,17 @@ type OpenAIProvider struct {
 	Model  string
 }
 
-func NewOpenAIProvider(model string) *OpenAIProvider {
+// NewOpenAIProvider 创建 OpenAI 兼容的 Provider。
+// baseURL 由调用方传入，为空时 panic。
+func NewOpenAIProvider(model string, baseURL string) *OpenAIProvider {
 	apiKey := os.Getenv("API_KEY")
 	if apiKey == "" {
 		panic("请设置 API_KEY 环境变量")
 	}
 
-	baseURL := "https://tokenlink.woa.com/openapi/v1"
+	if baseURL == "" {
+		panic("请设置 LLM_BASE_URL 环境变量")
+	}
 	return &OpenAIProvider{
 		Client: openai.NewClient(option.WithAPIKey(apiKey), option.WithBaseURL(baseURL)),
 		Model:  model,

@@ -10,7 +10,7 @@ import (
 	"sync"
 )
 
-// 发动机
+// AgentEngine 引擎
 type AgentEngine struct {
 	Provider provider.LLMProvider
 	Registry tools.Registry
@@ -29,8 +29,8 @@ func NewAgentEngine(p provider.LLMProvider, r tools.Registry, workDir string, en
 	}
 }
 
-// 启动 Agent 生命周期
-func (e *AgentEngine) Run(ctx context.Context, userPrompt string) error {
+// Run 启动 Agent 生命周期，输出至 Reporter
+func (e *AgentEngine) Run(ctx context.Context, userPrompt string, reporter Reporter) error {
 	log.Printf("[Engine] Agent 启动，工作区：%s\n", e.Workdir)
 	log.Printf("[Engine] 慢思考模式开关：%v\n", e.EnableThinking)
 
@@ -55,7 +55,10 @@ func (e *AgentEngine) Run(ctx context.Context, userPrompt string) error {
 
 		// ====== 第一阶段：慢思考，取消工具进行强制思考 ======
 		if e.EnableThinking {
-			log.Printf("[Engine][Phase 1] 正在进行慢思考......")
+			if reporter != nil {
+				// 开始慢思考
+				reporter.OnThinking(ctx)
+			}
 
 			thinkResponse, err := e.Provider.Generate(ctx, contextHistory, nil)
 			if err != nil {
@@ -70,8 +73,6 @@ func (e *AgentEngine) Run(ctx context.Context, userPrompt string) error {
 		}
 
 		// ====== 第二阶段，带工具的请求 ======
-		// 发起模型请求（Reasoning）
-		log.Printf("[Engine][Phase 2] 正在思考 Reasoning......")
 
 		// 获取工具定义
 		availableTools := e.Registry.GetAvailableTools()
@@ -85,8 +86,8 @@ func (e *AgentEngine) Run(ctx context.Context, userPrompt string) error {
 		contextHistory = append(contextHistory, *responseMsg)
 
 		// 打印模型回复
-		if responseMsg.Content != "" {
-			fmt.Printf("模型回复：%s\n", responseMsg.Content)
+		if responseMsg.Content != "" && reporter != nil {
+			reporter.OnMessage(ctx, responseMsg.Content)
 		}
 
 		// 3. 结束循环判断，如果没有工具调用则跳出
@@ -97,29 +98,6 @@ func (e *AgentEngine) Run(ctx context.Context, userPrompt string) error {
 
 		// 4. 行动（Action）与观察（Observation）
 		log.Printf("[Engine] 模型请求调用 %d 个工具...", len(responseMsg.ToolCalls))
-
-		// 并行改造
-		//for _, toolCall := range responseMsg.ToolCalls {
-		//	log.Printf("  * 执行工具 [%s]，参数[%s]\n", toolCall.Name, string(toolCall.Arguments))
-		//
-		//	// 执行工具
-		//	result := e.Registry.Execute(ctx, toolCall)
-		//
-		//	if result.IsError {
-		//		log.Printf("  * 工具执行出错：%s\n", result.Output)
-		//	} else {
-		//		// 这里有个坑，Go 中对 string 进行 len 返回的是字节数，与 Python 不同
-		//		log.Printf("  * 工具执行成功，返回字节数：%d", len(result.Output))
-		//	}
-		//
-		//	// 将工具执行的结果追加到上下文
-		//	observationMsg := schema.Message{
-		//		Role:       schema.RoleUser,
-		//		Content:    result.Output,
-		//		ToolCallID: toolCall.ID,
-		//	}
-		//	contextHistory = append(contextHistory, observationMsg)
-		//}
 
 		// 先不考虑同时写一个文件
 		// 【并行 1】预分配一个固定长度的切片，用于安全地存放各个并发工具的执行结果（Observation）
@@ -137,15 +115,23 @@ func (e *AgentEngine) Run(ctx context.Context, userPrompt string) error {
 			go func(idx int, call schema.ToolCall) {
 				defer wg.Done() // 协程结束时计数器减一
 
-				log.Printf("  -> [Go-%d] 触发并行执行: %s\n", idx, call.Name)
+				if reporter != nil {
+					// 报告即将在底层执行的工具
+					reporter.OnToolCall(ctx, call.Name, string(call.Arguments))
+				}
 
 				// 调用底层 Registry 执行工具
 				result := e.Registry.Execute(ctx, call)
 
-				if result.IsError {
-					log.Printf("  -> [Go-%d] 工具执行报错: %s\n", idx, result.Output)
-				} else {
-					log.Printf("  -> [Go-%d] 工具执行成功 (返回 %d 字节)\n", idx, len(result.Output))
+				if reporter != nil {
+					// 为了防止大文件读取导致消息过长被截断，我们仅汇报工具执行状态
+					// 注意：传递给模型的 observationMsgs 依然是完整数据，只是人看到的 Reporter 是缩略版
+					displayOutput := result.Output
+					if len(displayOutput) > 200 {
+						displayOutput = displayOutput[:200] + "... (已截断)"
+					}
+					// 汇报工具物理执行的结果
+					reporter.OnToolResult(ctx, call.Name, displayOutput, result.IsError)
 				}
 
 				// 将执行结果封装为一条用户消息

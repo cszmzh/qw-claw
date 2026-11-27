@@ -2,25 +2,38 @@
 package main
 
 import (
-	"context"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+
 	"github.com/cszmzh/qw-claw/internal/engine"
 	"github.com/cszmzh/qw-claw/internal/provider"
+	"github.com/cszmzh/qw-claw/internal/robot/feishu"
+	"github.com/cszmzh/qw-claw/internal/robot/wecom"
 	"github.com/cszmzh/qw-claw/internal/tools"
-	"log"
-	"os"
+	"github.com/joho/godotenv"
+	"github.com/larksuite/oapi-sdk-go/v3/core/httpserverext"
 )
 
 func main() {
+	// 自动加载根目录的 .env（若不存在则静默忽略，不影响生产环境用真实环境变量）
+	_ = godotenv.Load()
+
 	// 确保已设置 API_KEY
 	if os.Getenv("API_KEY") == "" {
-		log.Fatal("请先导出 API_KEY 环境变量")
+		log.Fatal("请先填写 API_KEY 环境变量")
 	}
 
 	// 1. 获取工作区路径
 	workDir, _ := os.Getwd()
 
-	// 2. 初始化真实的 Provider 可以切换 NewClaudeProvider 或 NewOpenAIProvider，效果一致
-	llmProvider := provider.NewOpenAIProvider("hy4-flash")
+	// 2. 根据配置初始化 Provider（LLM_MESSAGE_FORMAT / LLM_MODEL / LLM_BASE_URL）
+	llmProvider, err := provider.NewProviderFromEnv()
+	if err != nil {
+		log.Fatalf("初始化 LLM Provider 失败: %v", err)
+	}
 
 	// 3. 初始化 Tool Registry
 	registry := tools.NewRegistry()
@@ -31,17 +44,48 @@ func main() {
 	registry.Register(tools.NewBashTool(workDir))
 	registry.Register(tools.NewEditFileTool(workDir))
 
-	// 5. 实例化并运行引擎，enableThinking 是否开启慢思考
-	eng := engine.NewAgentEngine(llmProvider, registry, workDir, false)
+	// 5. 实例化引擎，enableThinking 是否开启慢思考
+	eng := engine.NewAgentEngine(llmProvider, registry, workDir, true)
 
-	// 6. 用户输入
-	prompt := `
-    我当前目录下有 go.mod / README.md 两个文件。
-    为了节省时间，请你同时一次性读取这两个文件，并将它们的内容综合起来，告诉我它们分别记录了什么领域的信息。
-    `
+	// 6. 读取机器人开关，按需启动对应服务
+	feishuEnabled := os.Getenv("FEISHU_ENABLED") == "true"
+	wecomEnabled := os.Getenv("WECOM_ENABLED") == "true"
 
-	err := eng.Run(context.Background(), prompt)
-	if err != nil {
-		log.Fatalf("引擎运行崩溃: %v", err)
+	if !feishuEnabled && !wecomEnabled {
+		log.Fatal("未启用任何机器人，请在 .env 中设置 FEISHU_ENABLED 或 WECOM_ENABLED 为 true")
 	}
+
+	// 飞书：HTTP 回调服务
+	if feishuEnabled {
+		bot := feishu.NewFeishuBot(eng)
+		handler := httpserverext.NewEventHandlerFunc(bot.GetEventDispatcher())
+		http.HandleFunc("/webhook/feishu/event", handler)
+
+		port := ":48080"
+		go func() {
+			log.Printf("🚀 飞书机器人已启动，正在监听 %s 端口\n", port)
+			if err := http.ListenAndServe(port, nil); err != nil {
+				log.Fatalf("飞书服务器启动失败: %v", err)
+			}
+		}()
+	}
+
+	// 企业微信：WebSocket 长连接服务
+	var wecomBot *wecom.WecomBot
+	if wecomEnabled {
+		wecomBot = wecom.NewWecomBot(eng)
+		wecomBot.Start()
+		log.Println("🚀 企业微信机器人已启动")
+	}
+
+	// 7. 阻塞等待退出信号，优雅结束进程
+	sigChan := make(chan os.Signal, 1)
+	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
+	sig := <-sigChan
+	log.Printf("收到退出信号 %v，正在关闭...\n", sig)
+
+	if wecomBot != nil {
+		wecomBot.Disconnect()
+	}
+	log.Println("程序已退出")
 }
