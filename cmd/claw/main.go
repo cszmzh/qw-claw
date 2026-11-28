@@ -2,11 +2,14 @@
 package main
 
 import (
+	"context"
 	"log"
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
+	"time"
 
 	"github.com/cszmzh/qw-claw/internal/engine"
 	"github.com/cszmzh/qw-claw/internal/provider"
@@ -43,6 +46,28 @@ func main() {
 	registry.Register(tools.NewWriteFileTool(workDir))
 	registry.Register(tools.NewBashTool(workDir))
 	registry.Register(tools.NewEditFileTool(workDir))
+
+	// MCP 工具：读取 mcp.json，格式与 Cursor / CodeBuddy 一致
+	mcpServers, err := tools.LoadMCPConfig(filepath.Join(workDir, "mcp.json"))
+	if err != nil {
+		log.Printf("[MCP] 读取 mcp.json 失败，跳过 MCP 工具挂载: %v\n", err)
+	}
+	for name, cfg := range mcpServers {
+		if cfg.Disabled {
+			continue
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		mcpTools, session, err := tools.ConnectMCPServer(ctx, name, cfg)
+		cancel()
+		if err != nil {
+			log.Printf("[MCP] %s 挂载失败，跳过: %v\n", name, err)
+			continue
+		}
+		defer session.Close()
+		for _, t := range mcpTools {
+			registry.Register(t)
+		}
+	}
 
 	// 5. 实例化引擎，enableThinking 是否开启慢思考
 	eng := engine.NewAgentEngine(llmProvider, registry, workDir, true)

@@ -6,6 +6,9 @@
 .env.*
 !.env.example
 
+# MCP Server 配置（含密钥，禁止提交）
+mcp.json
+
 # 编译产物
 *.exe
 *.exe~

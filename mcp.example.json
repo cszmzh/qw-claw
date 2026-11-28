@@ -1,0 +1,19 @@
+{
+  "mcpServers": {
+    "wecom-contact": {
+      "url": "https://example.com/mcp?key=YOUR_KEY"
+    },
+    "wecom-schedule": {
+      "type": "streamableHttp",
+      "url": "https://example.com/mcp",
+      "headers": {
+        "Authorization": "Bearer YOUR_TOKEN"
+      },
+      "timeout": 20000
+    },
+    "wecom-todo": {
+      "url": "https://example.com/mcp",
+      "disabled": true
+    }
+  }
+}

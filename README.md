@@ -27,6 +27,9 @@ qw-claw/
 ## 快速开始
 
 ```bash
+cp .env.example .env
+# 可选：挂载 MCP 工具，格式与 Cursor / CodeBuddy 的 mcp.json 一致
+cp mcp.example.json mcp.json
 go run cmd/claw/main.go
 ```
 
@@ -35,6 +38,6 @@ go run cmd/claw/main.go
 - **engine**：Agent 主循环，负责驱动整个「感知 - 决策 - 行动」流程。
 - **provider**：抽象大模型接口，并实现具体厂商的 SDK 接入。
 - **context**：管理上下文，负责 Token 监控与 Prompt 动态组装。
-- **tools**：工具注册表与中间件，内置 bash、edit 等基础极简工具。
+- **tools**：工具注册表与中间件，内置 bash、edit 等基础极简工具；支持通过根目录 `mcp.json` 零代码挂载 MCP Server（Streamable HTTP）的工具。
 - **memory**：基于文件系统实现记忆状态的持久化存取。
 - **qw**：企业微信机器人的消息回调与交互处理。

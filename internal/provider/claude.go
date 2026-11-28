@@ -85,8 +85,16 @@ func (p *ClaudeProvider) Generate(ctx context.Context, msgs []schema.Message, av
 			if p, ok := m["properties"].(map[string]interface{}); ok {
 				properties = p
 			}
-			if r, ok := m["required"].([]string); ok {
+			// 本地工具声明为 []string，MCP 等 JSON 反序列化得到的 schema 为 []any
+			switch r := m["required"].(type) {
+			case []string:
 				required = r
+			case []any:
+				for _, v := range r {
+					if s, ok := v.(string); ok {
+						required = append(required, s)
+					}
+				}
 			}
 		}
 
