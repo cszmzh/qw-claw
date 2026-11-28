@@ -1,0 +1,38 @@
+internal/tools/mcp.go
+  s_e4402bf34996ec::t_60e0a83ae4526b 8,11,20-48
+  s_e4402bf34996ec::t_6a958846abcfad 1-7,9-10,12-19,49-169
+cmd/claw/main.go
+  s_e4402bf34996ec::t_dcbc258557a1de 53
+  s_e4402bf34996ec::t_2ca674f6e7286e 5,10,12
+  s_e4402bf34996ec::t_96303e958213b7 51-52,54-71
+  s_e4402bf34996ec::t_7942e2516cdd1f 50
+mcp.example.json
+  s_e4402bf34996ec::t_13a246e1edf136 1-19
+internal/provider/claude.go
+  s_e4402bf34996ec::t_d1e55be32e331f 88-90,92-97
+README.md
+  s_e4402bf34996ec::t_11b629cc72b21c 30-32
+  s_e4402bf34996ec::t_ef5b35a3bba58f 41
+.gitignore
+  s_e4402bf34996ec::t_f93bb2df997744 9-11
+go.mod
+  s_e4402bf34996ec::t_6b3ea2a887eb90 8,10,20,24-25,31,37,39
+go.sum
+  s_e4402bf34996ec::t_08b741473c2d6b 62-63,68-69,86-87,136-137,146-147
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5238f0adbffd25fafce06368a16eb5e0df167f44",
+  "prompts": {},
+  "sessions": {
+    "s_e4402bf34996ec": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "b879e31c-b9ed-4d32-80a9-15daf6ab06cc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Zach <cszmzh@gmail.com>"
+    }
+  }
+}
