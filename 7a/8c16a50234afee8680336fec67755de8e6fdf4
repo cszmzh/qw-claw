@@ -1,0 +1,24 @@
+internal/engine/loop.go
+  s_0506cd76b241d2::t_06185ddd2a2692 93
+  s_0506cd76b241d2::t_bac35937f1c4ae 59-61,70-83,88,91-92,94
+  s_0506cd76b241d2::t_2e695ddf4ea9cd 7
+  s_0506cd76b241d2::t_cc9516b320c2b0 63-64
+  s_0506cd76b241d2::t_622ad9bf7a1659 6
+  s_0506cd76b241d2::t_0ad72027b90237 8-10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7a8c16a50234afee8680336fec67755de8e6fdf4",
+  "prompts": {},
+  "sessions": {
+    "s_0506cd76b241d2": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "cf1427c1-b355-4bd0-8c69-eba0cfed03cd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Zach <cszmzh@gmail.com>"
+    }
+  }
+}
