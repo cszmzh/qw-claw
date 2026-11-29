@@ -31,6 +31,7 @@ func main() {
 
 	// 1. 获取工作区路径
 	workDir, _ := os.Getwd()
+	workDir += "/workspace"
 
 	// 2. 根据配置初始化 Provider（LLM_MESSAGE_FORMAT / LLM_MODEL / LLM_BASE_URL）
 	llmProvider, err := provider.NewProviderFromEnv()

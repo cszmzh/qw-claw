@@ -3,11 +3,14 @@ package engine
 import (
 	"context"
 	"fmt"
+	"log"
+	"strings"
+	"sync"
+
+	ctxpkg "github.com/cszmzh/qw-claw/internal/context"
 	"github.com/cszmzh/qw-claw/internal/provider"
 	"github.com/cszmzh/qw-claw/internal/schema"
 	"github.com/cszmzh/qw-claw/internal/tools"
-	"log"
-	"sync"
 )
 
 // AgentEngine 引擎
@@ -18,6 +21,7 @@ type AgentEngine struct {
 	Workdir string
 	// 新增慢思考模式
 	EnableThinking bool
+	Composer       *ctxpkg.PromptComposer
 }
 
 func NewAgentEngine(p provider.LLMProvider, r tools.Registry, workDir string, enableThinking bool) *AgentEngine {
@@ -26,6 +30,7 @@ func NewAgentEngine(p provider.LLMProvider, r tools.Registry, workDir string, en
 		Registry:       r,
 		Workdir:        workDir,
 		EnableThinking: enableThinking,
+		Composer:       ctxpkg.NewPromptComposer(workDir),
 	}
 }
 
@@ -36,10 +41,8 @@ func (e *AgentEngine) Run(ctx context.Context, userPrompt string, reporter Repor
 
 	// 1. 初始化会话 Context（上下文）
 	contextHistory := []schema.Message{
-		{
-			Role:    schema.RoleSystem,
-			Content: "You are qw-claw, an expert coding assistant. You have full access to tools in the workspace.",
-		},
+		// 动态组装 System Prompt
+		e.Composer.Build(),
 		{
 			Role:    schema.RoleUser,
 			Content: userPrompt,
@@ -53,29 +56,46 @@ func (e *AgentEngine) Run(ctx context.Context, userPrompt string, reporter Repor
 		turnCount += 1
 		log.Printf("====== [Turn %d] ======\n", turnCount)
 
+		// 获取工具定义
+		availableTools := e.Registry.GetAvailableTools()
+
 		// ====== 第一阶段：慢思考，取消工具进行强制思考 ======
-		if e.EnableThinking {
+		// 仅在首轮规划：后续轮次若每轮都追加计划与执行指令，模型会被持续驱动调用工具而无法结束循环
+		if e.EnableThinking && turnCount == 1 {
 			if reporter != nil {
 				// 开始慢思考
 				reporter.OnThinking(ctx)
 			}
 
-			thinkResponse, err := e.Provider.Generate(ctx, contextHistory, nil)
+			// 不传工具时模型可能认定自己没有工具而直接给出最终答案，或把工具调用语法写进正文，
+			// 因此仅在本次请求中追加规划指令，不写入上下文
+			toolNames := make([]string, 0, len(availableTools))
+			for _, t := range availableTools {
+				toolNames = append(toolNames, t.Name)
+			}
+			planReq := append(append([]schema.Message{}, contextHistory...), schema.Message{
+				Role: schema.RoleUser,
+				Content: fmt.Sprintf("【规划阶段】本步骤暂不开放工具调用，但 %s 会在下一步提供给你。"+
+					"请只用中文简要列出接下来的执行计划（要用哪些工具、按什么顺序），不要输出最终答案，也不要输出任何工具调用语法。",
+					strings.Join(toolNames, "、")),
+			})
+
+			thinkResponse, err := e.Provider.Generate(ctx, planReq, nil)
 			if err != nil {
 				return fmt.Errorf("慢思考失败，请检查模型调用：%w", err)
 			}
 
-			// 追加思考结果到上下文
+			// 追加思考结果到上下文，并以 user 指令收尾，避免模型把思考结果当成已完成的回答
 			if thinkResponse.Content != "" {
 				fmt.Printf("[思考结果] %s\n", thinkResponse.Content)
-				contextHistory = append(contextHistory, *thinkResponse)
+				contextHistory = append(contextHistory, *thinkResponse, schema.Message{
+					Role:    schema.RoleUser,
+					Content: "现在请按照上述计划，调用工具开始执行；全部完成后直接用文字总结结果，不要再调用工具。",
+				})
 			}
 		}
 
 		// ====== 第二阶段，带工具的请求 ======
-
-		// 获取工具定义
-		availableTools := e.Registry.GetAvailableTools()
 
 		responseMsg, err := e.Provider.Generate(ctx, contextHistory, availableTools)
 		if err != nil {
