@@ -1,0 +1,111 @@
+internal/robot/wecom/bot.go
+  s_61d3b9d238afb3::t_0d19c043e3a684 73
+  s_61d3b9d238afb3::t_76d51fa45aa400 86,93-96,99
+  s_61d3b9d238afb3::t_f7f5e12746eb8b 18-19,23
+  s_61d3b9d238afb3::t_fc4e5cc2036b09 15-17,38-39
+  s_61d3b9d238afb3::t_2f7e99ae3546fe 40-42
+  s_61d3b9d238afb3::t_7fd2db85b5eaa7 97
+internal/tools/read_file.go
+  s_124fe59cd0d702::t_48e68064388daa 27
+  s_124fe59cd0d702::t_a67aeea3d48393 55-59
+  s_124fe59cd0d702::t_a3f6796fe1c863 12-13,15-16
+internal/engine/loop.go
+  s_124fe59cd0d702::t_e65dfaaf081eb8 38-40
+  s_61d3b9d238afb3::t_a5f1d253df160f 66
+  s_61d3b9d238afb3::t_59d7a3e3275901 90
+  s_61d3b9d238afb3::t_3e04ef4c32caaa 16,24
+  s_61d3b9d238afb3::t_78f5281b89697a 70
+  s_61d3b9d238afb3::t_ac5e6ccc7a43b1 190
+  s_61d3b9d238afb3::t_939350e1aa30b9 18-21,26-28
+  s_61d3b9d238afb3::t_58c5eae82b95d7 98-99
+  s_61d3b9d238afb3::t_fa3664a3af2ebe 33-37,44-48,55-56,69
+  s_61d3b9d238afb3::t_fe939f692c63a3 113
+  s_61d3b9d238afb3::t_48116d057eb710 158
+  s_61d3b9d238afb3::t_ad0ee6b4a3fe70 49,51-54
+  s_61d3b9d238afb3::t_2488ae7a3d2428 60
+  s_61d3b9d238afb3::t_8c09d35965d558 71
+  s_61d3b9d238afb3::t_166f6c5ff1730f 100
+  s_61d3b9d238afb3::t_ece8438de8cd33 42
+  s_61d3b9d238afb3::t_4375271e09ec4a 188
+  s_61d3b9d238afb3::t_19a7a08c61170e 101-107
+  s_61d3b9d238afb3::t_be1f16076d32aa 43
+  s_61d3b9d238afb3::t_87df180e296666 50
+  s_61d3b9d238afb3::t_c3dca48e455fa6 189
+  s_124fe59cd0d702::t_cd67b51884112b 41,119
+internal/provider/claude.go
+  s_61d3b9d238afb3::t_832b70dbc05e35 14-15
+  s_61d3b9d238afb3::t_48ca0e976a45a4 114
+  s_61d3b9d238afb3::t_fdd1ccda1fd793 29-30
+  s_61d3b9d238afb3::t_8fad441e43c023 130
+internal/tools/edit_file.go
+  s_124fe59cd0d702::t_d217440f34acc7 12,14-15
+  s_124fe59cd0d702::t_fcbdf470398a54 31
+  s_124fe59cd0d702::t_a5e977c3cc6e54 145-148
+internal/tools/bash.go
+  s_124fe59cd0d702::t_754092dd7749a9 50-54
+  s_124fe59cd0d702::t_735440f30d6fff 62-63
+  s_124fe59cd0d702::t_60700e2ef656af 13,15-16
+internal/engine/session.go
+  s_124fe59cd0d702::t_3f58e101b72f2c 5-8
+  s_61d3b9d238afb3::t_21b46dc2dbc244 63-64,79
+  s_61d3b9d238afb3::t_645ae4bd3b4ae6 25
+  s_124fe59cd0d702::t_4099029511d7a1 26,35-36,48,82,90-136
+  s_124fe59cd0d702::t_d6e05eb8bfc044 2-4
+  s_124fe59cd0d702::t_24f5eb8dbb72b9 27-29,32-34
+  s_124fe59cd0d702::t_469d9b31f725cb 37-39,45-47
+  s_61d3b9d238afb3::t_56be0521416230 65-67,76-78
+  s_124fe59cd0d702::t_a19f4594b74440 83-85,87-89
+  s_124fe59cd0d702::t_dc534843882b72 1,9-24,30-31,40-44,49-62,68-75,80-81,86
+internal/robot/feishu/bot.go
+  s_61d3b9d238afb3::t_279caa559a3abd 84
+  s_61d3b9d238afb3::t_406b2ae1dd3bea 86
+  s_61d3b9d238afb3::t_1229aa51aded45 22,25
+  s_61d3b9d238afb3::t_bf3832de790263 41
+cmd/claw/main.go
+  s_124fe59cd0d702::t_11e63be522cd93 73-82
+  s_124fe59cd0d702::t_73b1fbc4496de0 45-49
+  s_61d3b9d238afb3::t_bb1b9c3f39627a 96
+  s_61d3b9d238afb3::t_09a796dedca050 112
+  s_61d3b9d238afb3::t_844f820b3f90c4 84
+internal/tools/workdir.go
+  s_124fe59cd0d702::t_02600664e83b05 1-35
+internal/tools/write_file.go
+  s_124fe59cd0d702::t_311381838d1950 25
+  s_124fe59cd0d702::t_7c2e4df7cdf373 65
+  s_124fe59cd0d702::t_85050d118e9cc3 12,14-15
+  s_124fe59cd0d702::t_5546d4686dd539 54-57
+internal/provider/openai.go
+  s_61d3b9d238afb3::t_25ceb3cf003ea6 31-32
+  s_61d3b9d238afb3::t_87f122beb62d84 125
+  s_61d3b9d238afb3::t_cd32ca07d8b0ff 15-16
+  s_61d3b9d238afb3::t_d7e82f012f465f 113
+internal/context/skill.go
+  s_61d3b9d238afb3::t_b6fb8cb85b2d7d 68-72
+  s_61d3b9d238afb3::t_9328ddf8e371a4 11-15
+  s_61d3b9d238afb3::t_e60cab72d27657 48,51-52,54
+  s_61d3b9d238afb3::t_491f666fd1df66 82,89,91,97
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "64df43cfade97805683e53c5794c8766ae680806",
+  "prompts": {},
+  "sessions": {
+    "s_124fe59cd0d702": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "ff14f263-bfa5-42fa-83d4-12ba69f02e37",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Zach <cszmzh@gmail.com>"
+    },
+    "s_61d3b9d238afb3": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "05b45509-e127-45df-86a1-fa3319b0ee84",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Zach <cszmzh@gmail.com>"
+    }
+  }
+}
