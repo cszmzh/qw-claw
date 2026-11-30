@@ -10,12 +10,10 @@ import (
 	"time"
 )
 
-type BashTool struct {
-	workDir string
-}
+type BashTool struct{}
 
-func NewBashTool(workDir string) *BashTool {
-	return &BashTool{workDir: workDir}
+func NewBashTool() *BashTool {
+	return &BashTool{}
 }
 
 func (t *BashTool) Name() string {
@@ -49,6 +47,11 @@ func (t *BashTool) Execute(ctx context.Context, args json.RawMessage) (string, e
 		return "", fmt.Errorf("参数解析失败: %w", err)
 	}
 
+	workDir, err := workDirFrom(ctx)
+	if err != nil {
+		return "", err
+	}
+
 	// 1. 超时限制，防止模型卡死（例如运行 top 等持续监听的命令）
 	timeoutCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
@@ -56,8 +59,8 @@ func (t *BashTool) Execute(ctx context.Context, args json.RawMessage) (string, e
 	// 在 macOS / Linux 下，将指令包裹在 `bash -c` 中执行，以支持环境变量、管道和逻辑与(&&)等复杂 Shell 语法
 	cmd := exec.CommandContext(timeoutCtx, "bash", "-c", input.Command)
 
-	// 2. 限制命令在工作区下执行
-	cmd.Dir = t.workDir
+	// 2. 命令的起始目录为当前会话工作区
+	cmd.Dir = workDir
 
 	// 执行命令
 	out, err := cmd.CombinedOutput()

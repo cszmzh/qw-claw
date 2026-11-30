@@ -12,14 +12,15 @@ import (
 
 // WecomBot 封装企业微信机器人的配置与核心业务流
 type WecomBot struct {
-	client *aibot.WSClient
-	botID  string
-	secret string
-	engine *engine.AgentEngine // 持有核心引擎引用
+	client  *aibot.WSClient
+	botID   string
+	secret  string
+	engine  *engine.AgentEngine // 持有核心引擎引用
+	workDir string              // 新建会话绑定的工作区
 }
 
 // NewWecomBot 创建企业微信机器人实例
-func NewWecomBot(eng *engine.AgentEngine) *WecomBot {
+func NewWecomBot(eng *engine.AgentEngine, workDir string) *WecomBot {
 	botID := os.Getenv("WECOM_BOT_ID")
 	botSecret := os.Getenv("WECOM_BOT_SECRET")
 
@@ -34,10 +35,11 @@ func NewWecomBot(eng *engine.AgentEngine) *WecomBot {
 	})
 
 	return &WecomBot{
-		client: client,
-		botID:  botID,
-		secret: botSecret,
-		engine: eng,
+		client:  client,
+		botID:   botID,
+		secret:  botSecret,
+		engine:  eng,
+		workDir: workDir,
 	}
 }
 
@@ -68,7 +70,7 @@ func (b *WecomBot) Start() {
 
 		// 注意：收到消息后，绝不能阻塞 WebSocket 回调
 		// 为每个请求开启一个独立的 Goroutine 跑 Agent 任务
-		go b.handleAgentRun(frame, content)
+		go b.handleAgentRun(frame, msg.ChatID, msg.From.UserID, content)
 	})
 
 	// 发起连接（后台协程异步拨号）
@@ -81,15 +83,20 @@ func (b *WecomBot) Disconnect() {
 }
 
 // handleAgentRun 是连接企业微信与底层引擎的桥梁
-func (b *WecomBot) handleAgentRun(frame *aibot.WsFrame, prompt string) {
+func (b *WecomBot) handleAgentRun(frame *aibot.WsFrame, chatID, userID, prompt string) {
 	// 为当前会话实例化一个专属的 Reporter
 	reporter := &WecomReporter{
 		client: b.client,
 		frame:  frame,
 	}
 
+	sessionID := chatID
+	if sessionID == "" {
+		sessionID = userID
+	}
+	session := engine.GlobalSessionMgr.GetOrCreate("wecom:"+sessionID, b.workDir)
 	// 启动引擎
-	err := b.engine.Run(context.Background(), prompt, reporter)
+	err := b.engine.Run(context.Background(), session, prompt, reporter)
 	if err != nil {
 		reporter.sendMsg(fmt.Sprintf("❌ Agent 运行崩溃: %v", err))
 	}

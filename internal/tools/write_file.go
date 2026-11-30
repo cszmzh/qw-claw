@@ -9,12 +9,10 @@ import (
 	"path/filepath"
 )
 
-type WriteFileTool struct {
-	workDir string
-}
+type WriteFileTool struct{}
 
-func NewWriteFileTool(workDir string) *WriteFileTool {
-	return &WriteFileTool{workDir: workDir}
+func NewWriteFileTool() *WriteFileTool {
+	return &WriteFileTool{}
 }
 
 func (t *WriteFileTool) Name() string {
@@ -24,7 +22,7 @@ func (t *WriteFileTool) Name() string {
 func (t *WriteFileTool) Definition() schema.ToolDefinition {
 	return schema.ToolDefinition{
 		Name:        t.Name(),
-		Description: "创建或覆盖写入一个文件。如果目录不存在会自动创建。请提供相对工作区的路径。",
+		Description: "创建或覆盖写入一个文件。如果目录不存在会自动创建。相对路径从工作区算起，也可以使用绝对路径。",
 		InputSchema: map[string]interface{}{
 			"type": "object",
 			"properties": map[string]interface{}{
@@ -53,8 +51,10 @@ func (t *WriteFileTool) Execute(ctx context.Context, args json.RawMessage) (stri
 		return "", fmt.Errorf("参数解析失败: %w", err)
 	}
 
-	// 限制在 WorkDir 下执行
-	fullPath := filepath.Join(t.workDir, input.Path)
+	fullPath, err := resolvePath(ctx, input.Path)
+	if err != nil {
+		return "", err
+	}
 
 	// 自动创建缺失的父级目录
 	if err := os.MkdirAll(filepath.Dir(fullPath), 0755); err != nil {
@@ -62,8 +62,7 @@ func (t *WriteFileTool) Execute(ctx context.Context, args json.RawMessage) (stri
 	}
 
 	// 写入文件内容，权限 0644
-	err := os.WriteFile(fullPath, []byte(input.Content), 0644)
-	if err != nil {
+	if err := os.WriteFile(fullPath, []byte(input.Content), 0644); err != nil {
 		return "", fmt.Errorf("写入文件失败: %w", err)
 	}
 

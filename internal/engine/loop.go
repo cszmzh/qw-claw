@@ -13,55 +13,62 @@ import (
 	"github.com/cszmzh/qw-claw/internal/tools"
 )
 
-// AgentEngine 引擎
+// AgentEngine 引擎。工作区跟随 Session，由调用方在创建会话时指定。
 type AgentEngine struct {
-	Provider provider.LLMProvider
-	Registry tools.Registry
-	// 工作区，作为 Agent 的边界
-	Workdir string
-	// 新增慢思考模式
-	EnableThinking bool
-	Composer       *ctxpkg.PromptComposer
+	provider provider.LLMProvider
+	registry tools.Registry
+	// 慢思考模式
+	enableThinking bool
 }
 
-func NewAgentEngine(p provider.LLMProvider, r tools.Registry, workDir string, enableThinking bool) *AgentEngine {
+func NewAgentEngine(p provider.LLMProvider, r tools.Registry, enableThinking bool) *AgentEngine {
 	return &AgentEngine{
-		Provider:       p,
-		Registry:       r,
-		Workdir:        workDir,
-		EnableThinking: enableThinking,
-		Composer:       ctxpkg.NewPromptComposer(workDir),
+		provider:       p,
+		registry:       r,
+		enableThinking: enableThinking,
 	}
 }
 
 // Run 启动 Agent 生命周期，输出至 Reporter
-func (e *AgentEngine) Run(ctx context.Context, userPrompt string, reporter Reporter) error {
-	log.Printf("[Engine] Agent 启动，工作区：%s\n", e.Workdir)
-	log.Printf("[Engine] 慢思考模式开关：%v\n", e.EnableThinking)
+// prompt 会作为本轮用户消息写入 session；同一次 Run 内的工具闭环完整保留在内存上下文中
+func (e *AgentEngine) Run(ctx context.Context, session *Session, prompt string, reporter Reporter) error {
+	session.runMu.Lock()
+	defer session.runMu.Unlock()
 
-	// 1. 初始化会话 Context（上下文）
-	contextHistory := []schema.Message{
-		// 动态组装 System Prompt
-		e.Composer.Build(),
-		{
-			Role:    schema.RoleUser,
-			Content: userPrompt,
-		},
-	}
+	// 工具在执行时从 ctx 读取工作区，同一份 Registry 才能服务不同目录的会话
+	ctx = tools.WithWorkDir(ctx, session.WorkDir)
+
+	log.Printf("[Engine] 唤醒会话 [%s]，锁定工作区: %s\n", session.ID, session.WorkDir)
+	log.Printf("[Engine] 慢思考模式开关：%v\n", e.enableThinking)
+
+	session.Append(schema.Message{
+		Role:    schema.RoleUser,
+		Content: prompt,
+	})
+
+	// 根据当前 Session 工作区，动态组装最新的 System Prompt（每次运行重建，不写入历史）
+	composer := ctxpkg.NewPromptComposer(session.WorkDir)
+
+	// 2. 上下文组装 System Prompt + 截取最近的 6 条消息作为 Working Memory
+	// 在实际业务中，由于工具返回结果可能很长，短期工作记忆往往设为 6-10 条足以维系连贯对话
+	// 只在进入本轮时截断一次，本轮新增的消息在循环里原样追加，保证 tool_call 与工具结果成对
+	contextHistory := []schema.Message{composer.Build()}
+	contextHistory = append(contextHistory, session.GetWorkingMemory(6)...)
 
 	turnCount := 0
 
-	// 2. 循环
+	// 1. 循环
 	for {
 		turnCount += 1
 		log.Printf("====== [Turn %d] ======\n", turnCount)
 
 		// 获取工具定义
-		availableTools := e.Registry.GetAvailableTools()
+		availableTools := e.registry.GetAvailableTools()
 
 		// ====== 第一阶段：慢思考，取消工具进行强制思考 ======
-		// 仅在首轮规划：后续轮次若每轮都追加计划与执行指令，模型会被持续驱动调用工具而无法结束循环
-		if e.EnableThinking && turnCount == 1 {
+		// 仅在首轮规划：后续轮次若每轮都追加计划与执行指令，模型会被持续驱动调用工具而无法结束循环。
+		// 规划结果写入 Session；规划指令和执行指令只存在于本次请求。
+		if e.enableThinking && turnCount == 1 {
 			if reporter != nil {
 				// 开始慢思考
 				reporter.OnThinking(ctx)
@@ -80,7 +87,7 @@ func (e *AgentEngine) Run(ctx context.Context, userPrompt string, reporter Repor
 					strings.Join(toolNames, "、")),
 			})
 
-			thinkResponse, err := e.Provider.Generate(ctx, planReq, nil)
+			thinkResponse, err := e.provider.Generate(ctx, planReq, nil)
 			if err != nil {
 				return fmt.Errorf("慢思考失败，请检查模型调用：%w", err)
 			}
@@ -88,21 +95,28 @@ func (e *AgentEngine) Run(ctx context.Context, userPrompt string, reporter Repor
 			// 追加思考结果到上下文，并以 user 指令收尾，避免模型把思考结果当成已完成的回答
 			if thinkResponse.Content != "" {
 				fmt.Printf("[思考结果] %s\n", thinkResponse.Content)
-				contextHistory = append(contextHistory, *thinkResponse, schema.Message{
-					Role:    schema.RoleUser,
-					Content: "现在请按照上述计划，调用工具开始执行；全部完成后直接用文字总结结果，不要再调用工具。",
-				})
+				// 将思考过程持久化到 Session 中
+				session.Append(*thinkResponse)
+				// 把它追加到当前这一轮的临时上下文中，供 Action 阶段使用
+				contextHistory = append(contextHistory,
+					*thinkResponse,
+					schema.Message{
+						Role:    schema.RoleUser,
+						Content: "现在请按照上述计划，调用工具开始执行；全部完成后直接用文字总结结果，不要再调用工具。",
+					},
+				)
 			}
 		}
 
 		// ====== 第二阶段，带工具的请求 ======
 
-		responseMsg, err := e.Provider.Generate(ctx, contextHistory, availableTools)
+		responseMsg, err := e.provider.Generate(ctx, contextHistory, availableTools)
 		if err != nil {
 			return fmt.Errorf("模型请求失败：%w", err)
 		}
 
 		// 响应追加到上下文
+		session.Append(*responseMsg)
 		contextHistory = append(contextHistory, *responseMsg)
 
 		// 打印模型回复
@@ -141,7 +155,7 @@ func (e *AgentEngine) Run(ctx context.Context, userPrompt string, reporter Repor
 				}
 
 				// 调用底层 Registry 执行工具
-				result := e.Registry.Execute(ctx, call)
+				result := e.registry.Execute(ctx, call)
 
 				if reporter != nil {
 					// 为了防止大文件读取导致消息过长被截断，我们仅汇报工具执行状态
@@ -171,11 +185,9 @@ func (e *AgentEngine) Run(ctx context.Context, userPrompt string, reporter Repor
 		wg.Wait()
 		log.Println("[Engine] 所有并发工具执行完毕，开始聚合观察结果 (Observation)...")
 
-		// 【并行 5】聚合装填：将并行的结果，按照原本的顺序，一次性追加到上下文时间线中
-		// 这等价于 contextHistory = append(contextHistory, observationMsgs...)
-		for _, obs := range observationMsgs {
-			contextHistory = append(contextHistory, obs)
-		}
+		// 【并行 5】将所有的工具执行结果（Observation）持久化到 Session 中，开启下一轮的复盘与推理
+		session.Append(observationMsgs...)
+		contextHistory = append(contextHistory, observationMsgs...)
 
 		// 循环回到开头，模型将带着这一批新的 Observation 继续下一轮思考
 	}

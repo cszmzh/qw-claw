@@ -42,11 +42,11 @@ func main() {
 	// 3. 初始化 Tool Registry
 	registry := tools.NewRegistry()
 
-	// 4. 挂载工具
-	registry.Register(tools.NewReadFileTool(workDir))
-	registry.Register(tools.NewWriteFileTool(workDir))
-	registry.Register(tools.NewBashTool(workDir))
-	registry.Register(tools.NewEditFileTool(workDir))
+	// 4. 挂载工具（工作区由 Session 在运行时通过 ctx 传入）
+	registry.Register(tools.NewReadFileTool())
+	registry.Register(tools.NewWriteFileTool())
+	registry.Register(tools.NewBashTool())
+	registry.Register(tools.NewEditFileTool())
 
 	// MCP 工具：读取 mcp.json，格式与 Cursor / CodeBuddy 一致
 	mcpServers, err := tools.LoadMCPConfig(filepath.Join(workDir, "mcp.json"))
@@ -70,8 +70,18 @@ func main() {
 		}
 	}
 
+	// 会话工作区路由：projects.json 中未配置的会话使用默认 workspace
+	routes, err := engine.LoadWorkDirRoutes(filepath.Join(workDir, "projects.json"))
+	if err != nil {
+		log.Printf("[Workspace] 读取 projects.json 失败，所有会话使用默认工作区: %v\n", err)
+	}
+	engine.GlobalSessionMgr.SetWorkDirRoutes(routes)
+	for id, dir := range routes {
+		log.Printf("[Workspace] 会话 %s -> %s\n", id, dir)
+	}
+
 	// 5. 实例化引擎，enableThinking 是否开启慢思考
-	eng := engine.NewAgentEngine(llmProvider, registry, workDir, true)
+	eng := engine.NewAgentEngine(llmProvider, registry, true)
 
 	// 6. 读取机器人开关，按需启动对应服务
 	feishuEnabled := os.Getenv("FEISHU_ENABLED") == "true"
@@ -83,7 +93,7 @@ func main() {
 
 	// 飞书：HTTP 回调服务
 	if feishuEnabled {
-		bot := feishu.NewFeishuBot(eng)
+		bot := feishu.NewFeishuBot(eng, workDir)
 		handler := httpserverext.NewEventHandlerFunc(bot.GetEventDispatcher())
 		http.HandleFunc("/webhook/feishu/event", handler)
 
@@ -99,7 +109,7 @@ func main() {
 	// 企业微信：WebSocket 长连接服务
 	var wecomBot *wecom.WecomBot
 	if wecomEnabled {
-		wecomBot = wecom.NewWecomBot(eng)
+		wecomBot = wecom.NewWecomBot(eng, workDir)
 		wecomBot.Start()
 		log.Println("🚀 企业微信机器人已启动")
 	}

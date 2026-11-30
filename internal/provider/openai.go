@@ -12,8 +12,8 @@ import (
 )
 
 type OpenAIProvider struct {
-	Client openai.Client
-	Model  string
+	client openai.Client
+	model  string
 }
 
 // NewOpenAIProvider 创建 OpenAI 兼容的 Provider。
@@ -28,8 +28,8 @@ func NewOpenAIProvider(model string, baseURL string) *OpenAIProvider {
 		panic("请设置 LLM_BASE_URL 环境变量")
 	}
 	return &OpenAIProvider{
-		Client: openai.NewClient(option.WithAPIKey(apiKey), option.WithBaseURL(baseURL)),
-		Model:  model,
+		client: openai.NewClient(option.WithAPIKey(apiKey), option.WithBaseURL(baseURL)),
+		model:  model,
 	}
 }
 
@@ -110,7 +110,7 @@ func (p *OpenAIProvider) Generate(ctx context.Context, msgs []schema.Message, av
 
 	// 3. 构建请求并发送
 	params := openai.ChatCompletionNewParams{
-		Model:    p.Model,
+		Model:    p.model,
 		Messages: openaiMsgs,
 	}
 
@@ -122,7 +122,7 @@ func (p *OpenAIProvider) Generate(ctx context.Context, msgs []schema.Message, av
 		params.Tools = openaiTools
 	}
 
-	resp, err := p.Client.Chat.Completions.New(ctx, params)
+	resp, err := p.client.Chat.Completions.New(ctx, params)
 	if err != nil {
 		return nil, fmt.Errorf("API 请求失败: %w", err)
 	}

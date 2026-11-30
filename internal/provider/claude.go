@@ -11,8 +11,8 @@ import (
 )
 
 type ClaudeProvider struct {
-	Client anthropic.Client
-	Model  string
+	client anthropic.Client
+	model  string
 }
 
 // NewClaudeProvider 创建 Anthropic/Claude 兼容的 Provider。
@@ -26,8 +26,8 @@ func NewClaudeProvider(model string, baseURL string) *ClaudeProvider {
 		panic("请设置 LLM_BASE_URL 环境变量")
 	}
 	return &ClaudeProvider{
-		Client: anthropic.NewClient(option.WithAPIKey(apiKey), option.WithBaseURL(baseURL)),
-		Model:  model,
+		client: anthropic.NewClient(option.WithAPIKey(apiKey), option.WithBaseURL(baseURL)),
+		model:  model,
 	}
 }
 
@@ -111,7 +111,7 @@ func (p *ClaudeProvider) Generate(ctx context.Context, msgs []schema.Message, av
 
 	// 3. 构建请求并发送
 	params := anthropic.MessageNewParams{
-		Model: anthropic.Model(p.Model),
+		Model: anthropic.Model(p.model),
 		// 模型生成回复时最多返回的词元数
 		MaxTokens: 4096,
 		Messages:  anthropicMsgs,
@@ -127,7 +127,7 @@ func (p *ClaudeProvider) Generate(ctx context.Context, msgs []schema.Message, av
 		params.Tools = anthropicTools
 	}
 
-	resp, err := p.Client.Messages.New(ctx, params)
+	resp, err := p.client.Messages.New(ctx, params)
 	if err != nil {
 		return nil, fmt.Errorf("Claude API 请求失败: %w", err)
 	}

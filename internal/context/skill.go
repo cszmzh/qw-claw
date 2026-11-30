@@ -8,11 +8,11 @@ import (
 	"strings"
 )
 
-// Skill 定义从 SKILL.md 的结构
-type Skill struct {
-	Name        string
-	Description string
-	Body        string
+// skill 定义从 SKILL.md 解析出的结构，仅在本包内使用
+type skill struct {
+	name        string
+	description string
+	body        string
 }
 
 // SkillLoader 加载器
@@ -45,13 +45,13 @@ func (s *SkillLoader) LoadAll() string {
 		if !d.IsDir() && d.Name() == "SKILL.md" {
 			content, err := os.ReadFile(path)
 			if err == nil {
-				skill := parseSkillMD(string(content))
+				parsed := parseSkillMD(string(content))
 
 				// 将解析后的技能按结构注入
-				skillBuilder.WriteString(fmt.Sprintf("#### 技能名称: %s\n", skill.Name))
-				skillBuilder.WriteString(fmt.Sprintf("**触发条件**: %s\n\n", skill.Description))
+				skillBuilder.WriteString(fmt.Sprintf("#### 技能名称: %s\n", parsed.name))
+				skillBuilder.WriteString(fmt.Sprintf("**触发条件**: %s\n\n", parsed.description))
 				skillBuilder.WriteString("**执行指南**:\n")
-				skillBuilder.WriteString(skill.Body)
+				skillBuilder.WriteString(parsed.body)
 				skillBuilder.WriteString("\n\n---\n")
 			}
 		}
@@ -65,11 +65,11 @@ func (s *SkillLoader) LoadAll() string {
 }
 
 // parseSkillMD 解析带有 YAML Frontmatter 的 md 内容
-func parseSkillMD(content string) Skill {
-	skill := Skill{
-		Name:        "Unknown Skill",
-		Description: "No description provided.",
-		Body:        content, // 将全量内容作为 body
+func parseSkillMD(content string) skill {
+	parsed := skill{
+		name:        "Unknown Skill",
+		description: "No description provided.",
+		body:        content, // 将全量内容作为 body
 	}
 
 	// 简单解析 YAML Frontmatter (以 --- 包裹)
@@ -79,20 +79,20 @@ func parseSkillMD(content string) Skill {
 			frontmatter := parts[1]
 
 			// parts[0] 是 ---，parts[1] 是 frontmatter，parts[2] 是 body
-			skill.Body = strings.TrimSpace(parts[2])
+			parsed.body = strings.TrimSpace(parts[2])
 
 			// 逐行提取 metadata
 			lines := strings.Split(frontmatter, "\n")
 			for _, line := range lines {
 				line = strings.TrimSpace(line)
 				if strings.HasPrefix(line, "name:") {
-					skill.Name = strings.TrimSpace(strings.TrimPrefix(line, "name:"))
+					parsed.name = strings.TrimSpace(strings.TrimPrefix(line, "name:"))
 				} else if strings.HasPrefix(line, "description:") {
-					skill.Description = strings.TrimSpace(strings.TrimPrefix(line, "description:"))
+					parsed.description = strings.TrimSpace(strings.TrimPrefix(line, "description:"))
 				}
 			}
 		}
 	}
 
-	return skill
+	return parsed
 }

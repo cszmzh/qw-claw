@@ -6,16 +6,13 @@ import (
 	"fmt"
 	"github.com/cszmzh/qw-claw/internal/schema"
 	"os"
-	"path/filepath"
 	"strings"
 )
 
-type EditFileTool struct {
-	workDir string
-}
+type EditFileTool struct{}
 
-func NewEditFileTool(workDir string) *EditFileTool {
-	return &EditFileTool{workDir: workDir}
+func NewEditFileTool() *EditFileTool {
+	return &EditFileTool{}
 }
 
 func (t *EditFileTool) Name() string {
@@ -31,7 +28,7 @@ func (t *EditFileTool) Definition() schema.ToolDefinition {
 			"properties": map[string]interface{}{
 				"path": map[string]interface{}{
 					"type":        "string",
-					"description": "要修改的文件路径",
+					"description": "要修改的文件路径。相对路径从工作区算起，也可以使用绝对路径",
 				},
 				"old_text": map[string]interface{}{
 					"type":        "string",
@@ -145,7 +142,10 @@ func (t *EditFileTool) Execute(ctx context.Context, args json.RawMessage) (strin
 		return "", fmt.Errorf("参数解析失败: %w", err)
 	}
 
-	fullPath := filepath.Join(t.workDir, input.Path)
+	fullPath, err := resolvePath(ctx, input.Path)
+	if err != nil {
+		return "", err
+	}
 
 	// 1. 读取原文件内容
 	contentBytes, err := os.ReadFile(fullPath)

@@ -7,17 +7,13 @@ import (
 	"github.com/cszmzh/qw-claw/internal/schema"
 	"io"
 	"os"
-	"path/filepath"
 )
 
-// ReadFileTool 读取本地文件内容的工具
-type ReadFileTool struct {
-	// 将 WorkDir 注入给工具，限制它只能在此目录及其子目录下操作
-	workDir string
-}
+// ReadFileTool 读取本地文件内容的工具，工作区由 ctx 在每次执行时传入
+type ReadFileTool struct{}
 
-func NewReadFileTool(workDir string) *ReadFileTool {
-	return &ReadFileTool{workDir: workDir}
+func NewReadFileTool() *ReadFileTool {
+	return &ReadFileTool{}
 }
 
 func (t *ReadFileTool) Name() string {
@@ -28,7 +24,7 @@ func (t *ReadFileTool) Name() string {
 func (t *ReadFileTool) Definition() schema.ToolDefinition {
 	return schema.ToolDefinition{
 		Name:        t.Name(),
-		Description: "读取指定路径的文件内容。请提供相对工作区的路径。",
+		Description: "读取指定路径的文件内容。相对路径从工作区算起，也可以使用绝对路径。",
 		// 遵循 JSON Schema 规范定义参数
 		InputSchema: map[string]interface{}{
 			"type": "object",
@@ -56,8 +52,11 @@ func (t *ReadFileTool) Execute(ctx context.Context, args json.RawMessage) (strin
 		return "", fmt.Errorf("参数解析失败: %w", err)
 	}
 
-	// 2. 拼接绝对路径 (路径穿越检测防范，防止 ../../etc/passwd)
-	fullPath := filepath.Join(t.workDir, input.Path)
+	// 2. 基于当前会话工作区解析路径
+	fullPath, err := resolvePath(ctx, input.Path)
+	if err != nil {
+		return "", err
+	}
 
 	// 3. 执行物理 IO 操作
 	file, err := os.Open(fullPath)
