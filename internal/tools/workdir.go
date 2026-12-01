@@ -13,6 +13,11 @@ func WithWorkDir(ctx context.Context, dir string) context.Context {
 	return context.WithValue(ctx, workDirKey{}, dir)
 }
 
+// WorkDirFrom 取出当前会话的工作区，供工具包外部（如子智能体组装提示词）使用
+func WorkDirFrom(ctx context.Context) (string, error) {
+	return workDirFrom(ctx)
+}
+
 // workDirFrom 取出当前会话的工作区；缺失时报错，避免落到进程当前目录
 func workDirFrom(ctx context.Context) (string, error) {
 	dir, _ := ctx.Value(workDirKey{}).(string)

@@ -146,6 +146,29 @@ func TestNewCommand(t *testing.T) {
 	}
 }
 
+func TestCostCommand(t *testing.T) {
+	r, sessions := newTestRouter(t)
+
+	s := sessions.GetOrCreate(sid, "/tmp")
+	s.RecordUsage(1200, 300, 0.0015)
+	s.RecordUsage(800, 200, 0.0005)
+
+	reply, ok := r.Dispatch(sid, "/tmp", "/cost")
+	if !ok {
+		t.Fatal("/cost 应被识别为指令")
+	}
+	for _, want := range []string{"输入 Token：2000", "输出 Token：500", "¥0.002000"} {
+		if !strings.Contains(reply.Text, want) {
+			t.Fatalf("reply 缺少 %q: %s", want, reply.Text)
+		}
+	}
+
+	r.Dispatch(sid, "/tmp", "/new")
+	if reply, _ := r.Dispatch(sid, "/tmp", "/cost"); !strings.Contains(reply.Text, "输入 Token：0") {
+		t.Fatalf("/new 后账单应清零: %s", reply.Text)
+	}
+}
+
 func TestPlainText(t *testing.T) {
 	r, _ := newTestRouter(t)
 	reply, _ := r.Dispatch(sid, "/tmp", "/model")

@@ -133,8 +133,13 @@ func (p *ClaudeProvider) Generate(ctx context.Context, msgs []schema.Message, av
 	}
 
 	// 4. 反向解析
+	// InputTokens 不含缓存读写部分，三者相加才是完整的输入量
 	resultMsg := &schema.Message{
 		Role: schema.RoleAssistant,
+		Usage: &schema.Usage{
+			PromptTokens:     int(resp.Usage.InputTokens + resp.Usage.CacheReadInputTokens + resp.Usage.CacheCreationInputTokens),
+			CompletionTokens: int(resp.Usage.OutputTokens),
+		},
 	}
 
 	for _, block := range resp.Content {

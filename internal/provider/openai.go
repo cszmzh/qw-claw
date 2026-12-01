@@ -137,6 +137,14 @@ func (p *OpenAIProvider) Generate(ctx context.Context, msgs []schema.Message, av
 		Content: choice.Content,
 	}
 
+	// 部分兼容接口不返回 usage，此时保持 nil，交由上层判断
+	if resp.Usage.TotalTokens > 0 {
+		resultMsg.Usage = &schema.Usage{
+			PromptTokens:     int(resp.Usage.PromptTokens),
+			CompletionTokens: int(resp.Usage.CompletionTokens),
+		}
+	}
+
 	for _, tc := range choice.ToolCalls {
 		if tc.Type == "function" {
 			resultMsg.ToolCalls = append(resultMsg.ToolCalls, schema.ToolCall{

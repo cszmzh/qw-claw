@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cszmzh/qw-claw/internal/observability"
 	"github.com/cszmzh/qw-claw/internal/schema"
 )
 
@@ -26,6 +27,8 @@ type Session struct {
 	UpdatedAt time.Time
 
 	settings Settings
+	// 会话累计的 Token 消耗与花费，由 CostTracker 经 ctx 上报
+	bill observability.Bill
 	// 存放此 Session 中所有的用户输入、大模型回复和工具调用结果
 	history []schema.Message
 	mu      sync.RWMutex // 读写锁，防止并发读写历史时发生 Data Race
@@ -66,6 +69,24 @@ func (s *Session) UpdateSettings(fn func(*Settings)) {
 	fn(&s.settings)
 	s.UpdatedAt = time.Now()
 }
+
+// RecordUsage 累加一次模型调用的消耗，返回累计后的账单
+func (s *Session) RecordUsage(promptTokens, completionTokens int, costCNY float64) observability.Bill {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.bill.PromptTokens += promptTokens
+	s.bill.CompletionTokens += completionTokens
+	s.bill.CostCNY += costCNY
+	return s.bill
+}
+
+func (s *Session) Bill() observability.Bill {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.bill
+}
+
+var _ observability.UsageRecorder = (*Session)(nil)
 
 // GetWorkingMemory 驾驭工程的核心
 // 它不返回全量历史，而是从后往前截取最近的 N 条消息，形成 Agent 的“短期工作记忆”

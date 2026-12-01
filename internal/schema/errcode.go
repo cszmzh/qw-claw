@@ -17,4 +17,5 @@ const (
 	ErrCmdTimeout        ErrorCode = "ERR_CMD_TIMEOUT"
 	ErrMCPCallFailed     ErrorCode = "ERR_MCP_CALL_FAILED"
 	ErrApprovalRejected  ErrorCode = "ERR_APPROVAL_REJECTED" // 被 Middleware 拦截或人工审批拒绝
+	ErrSubagentFailed    ErrorCode = "ERR_SUBAGENT_FAILED"   // 子智能体推理失败或超过轮次上限
 )

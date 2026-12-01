@@ -14,6 +14,7 @@ import (
 	"github.com/cszmzh/qw-claw/internal/approval"
 	"github.com/cszmzh/qw-claw/internal/command"
 	"github.com/cszmzh/qw-claw/internal/engine"
+	"github.com/cszmzh/qw-claw/internal/observability"
 	"github.com/cszmzh/qw-claw/internal/provider"
 	"github.com/cszmzh/qw-claw/internal/robot/feishu"
 	"github.com/cszmzh/qw-claw/internal/robot/wecom"
@@ -41,6 +42,10 @@ func main() {
 	if err != nil {
 		log.Fatalf("初始化 LLM Provider 失败: %v", err)
 	}
+	// 用 CostTracker 包裹每个真实 Provider，统计耗时、Token 与花费，引擎对此无感知
+	llmPool.Use(func(model string, next provider.LLMProvider) provider.LLMProvider {
+		return observability.NewCostTracker(next, model)
+	})
 
 	// 3. 初始化 Tool Registry，并全局挂载高危操作审批 Middleware
 	// 命中高危特征的调用会挂起引擎协程，等待用户在聊天中审批，超时自动拒绝
@@ -94,6 +99,15 @@ func main() {
 	engine.GlobalSessionMgr.SetDefaults(engine.Settings{Model: llmPool.Default(), Mode: mode.Mode})
 	log.Printf("[Engine] 默认模型：%s，默认模式：%s，可选模型：%v\n", llmPool.Default(), mode.Mode, llmPool.Models())
 	eng := engine.NewAgentEngine(llmPool, registry)
+
+	// 子智能体的受限注册表：只读文件 + bash 搜索，不含写入类工具与 spawn_subagent 本身；
+	// bash 仍可能执行高危命令，因此同样挂载审批 Middleware
+	subRegistry := tools.NewRegistry()
+	subRegistry.Use(approval.Middleware(approvals))
+	subRegistry.Register(tools.NewReadFileTool())
+	subRegistry.Register(tools.NewBashTool())
+	registry.Register(tools.NewSubagentTool(eng, subRegistry))
+
 	cmds := command.NewRouter(engine.GlobalSessionMgr, llmPool, approvals)
 
 	// 6. 读取机器人开关，按需启动对应服务

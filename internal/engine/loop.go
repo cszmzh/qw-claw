@@ -8,10 +8,14 @@ import (
 	"sync"
 
 	ctxpkg "github.com/cszmzh/qw-claw/internal/context"
+	"github.com/cszmzh/qw-claw/internal/observability"
 	"github.com/cszmzh/qw-claw/internal/provider"
 	"github.com/cszmzh/qw-claw/internal/schema"
 	"github.com/cszmzh/qw-claw/internal/tools"
 )
+
+type llmKey struct{}
+type reporterKey struct{}
 
 // AgentEngine 引擎。工作区跟随 Session，由调用方在创建会话时指定。
 // 模型与模式（慢思考 / 计划模式）跟随 Session 的 Settings，可在聊天中切换。
@@ -41,6 +45,8 @@ func (e *AgentEngine) Run(ctx context.Context, session *Session, prompt string, 
 
 	// 工具在执行时从 ctx 读取工作区，同一份 Registry 才能服务不同目录的会话
 	ctx = tools.WithWorkDir(ctx, session.WorkDir)
+	// 共享的 CostTracker 从 ctx 找到本会话记账；RunSub 沿用此 ctx，子智能体的花费也计入本会话
+	ctx = observability.WithRecorder(ctx, session)
 
 	// 每次 Run 读取一次会话配置，Run 期间切换的配置从下一次 Run 生效
 	settings := session.Settings()
@@ -50,6 +56,10 @@ func (e *AgentEngine) Run(ctx context.Context, session *Session, prompt string, 
 		llm, _ = e.providers.Get(settings.Model)
 	}
 	mode := settings.Mode.Info()
+
+	// spawn_subagent 经由 Registry 回调 RunSub 时，从 ctx 取回本次 Run 的模型与 Reporter
+	ctx = context.WithValue(ctx, llmKey{}, llm)
+	ctx = context.WithValue(ctx, reporterKey{}, reporter)
 
 	log.Printf("[Engine] 唤醒会话 [%s]，锁定工作区: %s\n", session.ID, session.WorkDir)
 	log.Printf("[Engine] 模型：%s，模式：%s\n", settings.Model, mode.Mode)
@@ -154,66 +164,7 @@ func (e *AgentEngine) Run(ctx context.Context, session *Session, prompt string, 
 
 		// 4. 行动（Action）与观察（Observation）
 		log.Printf("[Engine] 模型请求调用 %d 个工具...", len(responseMsg.ToolCalls))
-
-		// 先不考虑同时写一个文件
-		// 【并行 1】预分配一个固定长度的切片，用于安全地存放各个并发工具的执行结果（Observation）
-		// 长度与 ToolCalls 的数量一致
-		observationMsgs := make([]schema.Message, len(responseMsg.ToolCalls))
-		// 原始执行结果，供 Reminder 在本轮结束时分析
-		toolResults := make([]schema.ToolResult, len(responseMsg.ToolCalls))
-
-		// 【并行 2】声明 WaitGroup 用于阻塞等待所有协程完成
-		var wg sync.WaitGroup
-
-		// 【并行 3】遍历模型请求的所有工具，为每一个工具单独 Fork 出一个 Goroutine
-		for i, toolCall := range responseMsg.ToolCalls {
-			wg.Add(1) // 增加计数器
-
-			// 开启协程。注意：一定要将索引 i 和 toolCall 作为参数传入匿名函数，防止闭包变量捕获陷阱
-			go func(idx int, call schema.ToolCall) {
-				defer wg.Done() // 协程结束时计数器减一
-
-				if reporter != nil {
-					// 报告即将在底层执行的工具
-					reporter.OnToolCall(ctx, call.Name, string(call.Arguments))
-				}
-
-				// 调用底层 Registry 执行工具
-				result := e.registry.Execute(ctx, call)
-
-				// 拦截工具错误，注入恢复建议后再进入上下文
-				if result.IsError {
-					result.Output = e.recovery.Inject(result.ErrorCode, result.Output)
-					log.Printf("[Recovery] %s -> %s\n", call.Name, result.ErrorCode)
-				}
-
-				if reporter != nil {
-					// 为了防止大文件读取导致消息过长被截断，我们仅汇报工具执行状态
-					// 注意：传递给模型的 observationMsgs 依然是完整数据，只是人看到的 Reporter 是缩略版
-					displayOutput := result.Output
-					if len(displayOutput) > 200 {
-						displayOutput = displayOutput[:200] + "... (已截断)"
-					}
-					// 汇报工具物理执行的结果
-					reporter.OnToolResult(ctx, call.Name, displayOutput, result.IsError)
-				}
-
-				// 将执行结果封装为一条用户消息
-				obsMsg := schema.Message{
-					Role:       schema.RoleUser,
-					Content:    result.Output,
-					ToolCallID: call.ID,
-				}
-
-				// 【线程安全】由于每个 Goroutine 操作的是预分配切片的不同索引，这里不需要加锁 (Mutex)
-				observationMsgs[idx] = obsMsg
-				toolResults[idx] = result
-
-			}(i, toolCall) // 闭包传参
-		}
-
-		// 【并行 4】Join 阻塞等待：主循环挂起，直到所有的并发协程全部执行完毕
-		wg.Wait()
+		observationMsgs, toolResults := e.execTools(ctx, e.registry, responseMsg.ToolCalls, reporter, "")
 		log.Println("[Engine] 所有并发工具执行完毕，开始聚合观察结果 (Observation)...")
 
 		// 进入下一轮前做死循环探测，提醒紧跟工具结果，同时写入 Session 与本次 Run 的上下文
@@ -228,4 +179,129 @@ func (e *AgentEngine) Run(ctx context.Context, session *Session, prompt string, 
 		// 循环回到开头，模型将带着这一批新的 Observation 继续下一轮思考
 	}
 	return nil
+}
+
+// 编译时类型检查：确保引擎能被 spawn_subagent 工具拉起
+var _ tools.AgentRunner = (*AgentEngine)(nil)
+
+const subagentSystemPrompt = `你是一个专门负责深度探索的探路者 (Explorer Subagent)。
+你的任务是根据主架构师的指令，在当前工作区内仔细阅读代码、查阅日志，搜集足够的信息。
+
+【核心纪律】
+1. 你必须、且只能依靠内置工具（如 bash 的 find/grep，或 read_file）去寻找答案。绝对不允许凭空捏造或猜测！
+2. 如果你没有找到确切的答案，你必须继续使用工具深入搜索。
+3. 当且仅当你找到了确切的线索后，停止调用工具，直接输出一段纯文本作为你的终极汇报。主架构师会根据你的汇报来做下一步决策。`
+
+// 子智能体最多跑的轮次，防止它自己卡死
+const maxSubTurns = 10
+
+// RunSub 是专为 Subagent 拉起的一次性受限循环：不读写任何 Session，打完就跑。
+// 它在主 Run 持有 runMu 期间被工具同步调用，因此不能再加会话锁。
+// 模型与 Reporter 取自主 Run 注入的 ctx，工具只能使用传入的受限 registry
+func (e *AgentEngine) RunSub(ctx context.Context, taskPrompt string, registry tools.Registry) (string, error) {
+	llm, ok := ctx.Value(llmKey{}).(provider.LLMProvider)
+	if !ok {
+		llm, ok = e.providers.Get(e.providers.Default())
+		if !ok {
+			return "", fmt.Errorf("子智能体没有可用的模型")
+		}
+	}
+	reporter, _ := ctx.Value(reporterKey{}).(Reporter)
+
+	systemPrompt := subagentSystemPrompt
+	if dir, err := tools.WorkDirFrom(ctx); err == nil {
+		systemPrompt += "\n\n当前工作区: " + dir
+	}
+	contextHistory := []schema.Message{
+		{Role: schema.RoleSystem, Content: systemPrompt},
+		{Role: schema.RoleUser, Content: taskPrompt},
+	}
+
+	injector := NewReminderInjector()
+	availableTools := registry.GetAvailableTools()
+
+	for turn := 1; turn <= maxSubTurns; turn++ {
+		log.Printf("====== [Subagent Turn %d] ======\n", turn)
+
+		// 子任务要求快速响应，不做慢思考，直接预测行动
+		responseMsg, err := llm.Generate(ctx, e.compactor.Compact(contextHistory), availableTools)
+		if err != nil {
+			return "", fmt.Errorf("子智能体推理失败: %w", err)
+		}
+		contextHistory = append(contextHistory, *responseMsg)
+
+		// 不再调用工具，说明子智能体已完成汇报
+		if len(responseMsg.ToolCalls) == 0 {
+			return responseMsg.Content, nil
+		}
+
+		observationMsgs, toolResults := e.execTools(ctx, registry, responseMsg.ToolCalls, reporter, "[Subagent] ")
+		if reminder := injector.CheckAndInject(responseMsg.ToolCalls, toolResults); reminder != nil {
+			observationMsgs = append(observationMsgs, *reminder)
+		}
+		contextHistory = append(contextHistory, observationMsgs...)
+	}
+
+	return "", fmt.Errorf("子智能体探索过于深入，超过 %d 轮被强制召回，请给它更明确的指令", maxSubTurns)
+}
+
+// execTools 并发执行一批工具调用，返回按调用顺序排列的观察消息与原始结果。
+// namePrefix 仅用于 Reporter 展示，区分主干与子智能体的工具调用
+func (e *AgentEngine) execTools(ctx context.Context, registry tools.Registry, calls []schema.ToolCall, reporter Reporter, namePrefix string) ([]schema.Message, []schema.ToolResult) {
+	// 先不考虑同时写一个文件
+	// 【并行 1】预分配一个固定长度的切片，用于安全地存放各个并发工具的执行结果（Observation）
+	// 长度与 ToolCalls 的数量一致
+	observationMsgs := make([]schema.Message, len(calls))
+	// 原始执行结果，供 Reminder 在本轮结束时分析
+	toolResults := make([]schema.ToolResult, len(calls))
+
+	// 【并行 2】声明 WaitGroup 用于阻塞等待所有协程完成
+	var wg sync.WaitGroup
+
+	// 【并行 3】遍历模型请求的所有工具，为每一个工具单独 Fork 出一个 Goroutine
+	for i, toolCall := range calls {
+		wg.Add(1) // 增加计数器
+
+		// 开启协程。注意：一定要将索引 i 和 toolCall 作为参数传入匿名函数，防止闭包变量捕获陷阱
+		go func(idx int, call schema.ToolCall) {
+			defer wg.Done() // 协程结束时计数器减一
+
+			if reporter != nil {
+				// 报告即将在底层执行的工具
+				reporter.OnToolCall(ctx, namePrefix+call.Name, string(call.Arguments))
+			}
+
+			// 调用底层 Registry 执行工具
+			result := registry.Execute(ctx, call)
+
+			// 拦截工具错误，注入恢复建议后再进入上下文
+			if result.IsError {
+				result.Output = e.recovery.Inject(result.ErrorCode, result.Output)
+				log.Printf("[Recovery] %s%s -> %s\n", namePrefix, call.Name, result.ErrorCode)
+			}
+
+			if reporter != nil {
+				// 为了防止大文件读取导致消息过长被截断，我们仅汇报工具执行状态
+				// 注意：传递给模型的 observationMsgs 依然是完整数据，只是人看到的 Reporter 是缩略版
+				displayOutput := result.Output
+				if len(displayOutput) > 200 {
+					displayOutput = displayOutput[:200] + "... (已截断)"
+				}
+				// 汇报工具物理执行的结果
+				reporter.OnToolResult(ctx, namePrefix+call.Name, displayOutput, result.IsError)
+			}
+
+			// 【线程安全】由于每个 Goroutine 操作的是预分配切片的不同索引，这里不需要加锁 (Mutex)
+			observationMsgs[idx] = schema.Message{
+				Role:       schema.RoleUser,
+				Content:    result.Output,
+				ToolCallID: call.ID,
+			}
+			toolResults[idx] = result
+		}(i, toolCall) // 闭包传参
+	}
+
+	// 【并行 4】Join 阻塞等待：挂起直到所有的并发协程全部执行完毕
+	wg.Wait()
+	return observationMsgs, toolResults
 }

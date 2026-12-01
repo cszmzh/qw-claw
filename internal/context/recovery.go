@@ -39,6 +39,8 @@ func (rm *RecoveryManager) Inject(code schema.ErrorCode, rawError string) string
 		hint = "工具参数不是合法的 JSON 或不符合 input_schema。请对照工具定义检查参数名、类型和必填项后重试。"
 	case schema.ErrApprovalRejected:
 		hint = "该操作被系统安全策略或人类管理员拒绝。不要原样重试同一命令，请换用更安全的方案，或直接向用户说明情况并询问下一步。"
+	case schema.ErrSubagentFailed:
+		hint = "子智能体未能完成探索。请把任务拆成范围更小、目标更明确的指令（如指定目录、文件名或关键字）后重新派出，或直接自己使用工具完成。"
 	default:
 		return rawError
 	}

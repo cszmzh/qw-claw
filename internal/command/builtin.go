@@ -18,6 +18,7 @@ func NewRouter(sessions *engine.SessionManager, models *provider.Pool, approvals
 	r.Register("model", "查看或切换模型，如 /model "+models.Default(), b.model)
 	r.Register("mode", "查看或切换模式（fast / think / plan）", b.mode)
 	r.Register("new", "新建会话，清空历史，保留当前模型与模式", b.newSession)
+	r.Register("cost", "查看当前会话的 Token 消耗与花费", b.cost)
 	r.Register("approve", "批准高危操作，如 /approve a1b2c3", b.approve)
 	r.Register("reject", "拒绝高危操作，如 /reject a1b2c3", b.reject)
 	r.Register("help", "查看可用指令", func(_, _, _ string) Reply {
@@ -89,6 +90,12 @@ func (b *builtins) modeChoices(session *engine.Session, tip string) Reply {
 func (b *builtins) newSession(sessionID, workDir, _ string) Reply {
 	s := b.sessions.Reset(sessionID, workDir).Settings()
 	return Reply{Text: fmt.Sprintf("🆕 已新建会话，历史已清空\n当前模型：%s，模式：%s", b.currentModel(s), s.Mode.Info().Mode)}
+}
+
+func (b *builtins) cost(sessionID, workDir, _ string) Reply {
+	bill := b.sessions.GetOrCreate(sessionID, workDir).Bill()
+	return Reply{Title: "会话账单", Text: fmt.Sprintf("输入 Token：%d\n输出 Token：%d\n累计花费：¥%.6f",
+		bill.PromptTokens, bill.CompletionTokens, bill.CostCNY)}
 }
 
 func (b *builtins) approve(sessionID, _, args string) Reply {

@@ -20,6 +20,15 @@ type Message struct {
 
 	// 某个工具响应，让模型知道上下文关联
 	ToolCallID string `json:"tool_call_id,omitempty"`
+
+	// 模型回复携带的本次调用 Token 消耗；只用于统计，不参与请求翻译
+	Usage *Usage `json:"usage,omitempty"`
+}
+
+// Usage 记录单次大模型 API 调用的 Token 消耗
+type Usage struct {
+	PromptTokens     int `json:"prompt_tokens"`     // 输入的 Token 数量
+	CompletionTokens int `json:"completion_tokens"` // 产生的 Token 数量
 }
 
 // 工具定义，让模型理解工具的用途

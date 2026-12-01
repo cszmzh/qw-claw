@@ -57,6 +57,13 @@ func (p *Pool) Default() string {
 	return p.defaultModel
 }
 
+// Use 用装饰器包裹池中的每个 Provider（如成本统计），需在引擎开始调用前完成
+func (p *Pool) Use(wrap func(model string, next LLMProvider) LLMProvider) {
+	for model, llm := range p.providers {
+		p.providers[model] = wrap(model, llm)
+	}
+}
+
 func (p *Pool) Get(model string) (LLMProvider, bool) {
 	llm, ok := p.providers[model]
 	return llm, ok
