@@ -1,0 +1,73 @@
+cmd/claw/main.go
+  s_80cb07d47144e2::t_ce6ffbabfeceae 17
+  s_80cb07d47144e2::t_c0ab9088d1ba15 45-48
+  s_58fde0478b80bf::t_f4207d1b410dec 102-110
+internal/provider/openai.go
+  s_80cb07d47144e2::t_63263f13276070 140-147
+internal/engine/subagent_test.go
+  s_58fde0478b80bf::t_8fe1d05f19d434 1-116
+internal/schema/errcode.go
+  s_58fde0478b80bf::t_a160d92894f0c3 20
+internal/provider/claude.go
+  s_80cb07d47144e2::t_4da437b65c2d8b 136,139-142
+internal/observability/tracker.go
+  s_80cb07d47144e2::t_6c1036080151ef 52
+  s_80cb07d47144e2::t_d0a1ec4861bb24 1-51,53-95
+internal/provider/pool.go
+  s_80cb07d47144e2::t_4d0039d3500c3a 60-66
+internal/engine/session.go
+  s_80cb07d47144e2::t_80c7291ce9386f 73-90
+  s_80cb07d47144e2::t_08aef540119313 12
+  s_80cb07d47144e2::t_fab007ee494350 30-31
+internal/tools/subagent_test.go
+  s_58fde0478b80bf::t_e62a017e7d70c6 1-54
+internal/command/builtin.go
+  s_80cb07d47144e2::t_67f5b386fe3d5a 21
+  s_80cb07d47144e2::t_2d9af7481ad271 95-100
+internal/observability/tracker_test.go
+  s_80cb07d47144e2::t_e810624fa3fcc5 1-99
+internal/command/router_test.go
+  s_80cb07d47144e2::t_7f4d537d8f5305 149-171
+internal/schema/message.go
+  s_80cb07d47144e2::t_0547dc85a5a3ff 23-31
+internal/context/recovery.go
+  s_58fde0478b80bf::t_be568a1b31db25 42-43
+internal/tools/workdir.go
+  s_58fde0478b80bf::t_e6b3e457b6d8f1 16-20
+internal/engine/loop.go
+  s_58fde0478b80bf::t_4ec6631c0a44ef 17-19
+  s_58fde0478b80bf::t_05f3d74e74ff0f 167
+  s_80cb07d47144e2::t_551d005d9f3a39 48-49
+  s_58fde0478b80bf::t_9ccfe78e49700b 173,180,182,184-185,187-188,190-193,195-196,198-209,211-218,220-221,223-224,226-229,231,233-236,238,243,245-301,303-306
+  s_80cb07d47144e2::t_842b5b4553de82 11
+  s_58fde0478b80bf::t_3845aed5347a0b 60-63
+  s_58fde0478b80bf::t_5899eec6508d8e 168-172
+  s_58fde0478b80bf::t_69a2b9394d73a5 179
+  s_58fde0478b80bf::t_720cae28cb4411 181
+internal/tools/subagent.go
+  s_58fde0478b80bf::t_43a81d1f1c680c 1-74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ea1b92bce93669e24247d8cf81ead344db28a08b",
+  "prompts": {},
+  "sessions": {
+    "s_58fde0478b80bf": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "3d66d1b3-8609-4ae5-bc24-06af66ad65ef",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Zach <cszmzh@gmail.com>"
+    },
+    "s_80cb07d47144e2": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "547ce0a3-ce51-4b77-b879-1cd5d48d47de",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Zach <cszmzh@gmail.com>"
+    }
+  }
+}
