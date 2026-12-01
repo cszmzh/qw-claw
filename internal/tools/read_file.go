@@ -49,7 +49,7 @@ func (t *ReadFileTool) Execute(ctx context.Context, args json.RawMessage) (strin
 	var input readFileArgs
 	if err := json.Unmarshal(args, &input); err != nil {
 		// 返回 error 会被 Registry 捕获并传给大模型，模型会知道 JSON 写错了
-		return "", fmt.Errorf("参数解析失败: %w", err)
+		return "", newToolError(schema.ErrInvalidArgs, "参数解析失败", err)
 	}
 
 	// 2. 基于当前会话工作区解析路径
@@ -61,13 +61,13 @@ func (t *ReadFileTool) Execute(ctx context.Context, args json.RawMessage) (strin
 	// 3. 执行物理 IO 操作
 	file, err := os.Open(fullPath)
 	if err != nil {
-		return "", fmt.Errorf("打开文件失败: %w", err)
+		return "", fsError("打开文件失败", err)
 	}
 	defer file.Close()
 
 	content, err := io.ReadAll(file)
 	if err != nil {
-		return "", fmt.Errorf("读取文件内容失败: %w", err)
+		return "", fsError("读取文件内容失败", err)
 	}
 
 	// 4. 长度截断保护

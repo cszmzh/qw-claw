@@ -48,7 +48,7 @@ type writeFileArgs struct {
 func (t *WriteFileTool) Execute(ctx context.Context, args json.RawMessage) (string, error) {
 	var input writeFileArgs
 	if err := json.Unmarshal(args, &input); err != nil {
-		return "", fmt.Errorf("参数解析失败: %w", err)
+		return "", newToolError(schema.ErrInvalidArgs, "参数解析失败", err)
 	}
 
 	fullPath, err := resolvePath(ctx, input.Path)
@@ -58,12 +58,12 @@ func (t *WriteFileTool) Execute(ctx context.Context, args json.RawMessage) (stri
 
 	// 自动创建缺失的父级目录
 	if err := os.MkdirAll(filepath.Dir(fullPath), 0755); err != nil {
-		return "", fmt.Errorf("创建父目录失败: %w", err)
+		return "", fsError("创建父目录失败", err)
 	}
 
 	// 写入文件内容，权限 0644
 	if err := os.WriteFile(fullPath, []byte(input.Content), 0644); err != nil {
-		return "", fmt.Errorf("写入文件失败: %w", err)
+		return "", fsError("写入文件失败", err)
 	}
 
 	return fmt.Sprintf("成功将内容写入文件: %s", input.Path), nil

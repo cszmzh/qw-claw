@@ -62,11 +62,12 @@ func (r *registryImpl) Execute(ctx context.Context, call schema.ToolCall) schema
 	// 1. 路由查找：如果在注册表中找不到该工具，这是模型产生了幻觉，直接向模型抛出错误
 	tool, exists := r.tools[call.Name]
 	if !exists {
-		errMsg := fmt.Sprintf("Error: 系统中不存在名为 '%s' 的工具。", call.Name)
+		errMsg := fmt.Sprintf("Error [%s]: 系统中不存在名为 '%s' 的工具。", schema.ErrToolNotFound, call.Name)
 		return schema.ToolResult{
 			ToolCallID: call.ID,
 			Output:     errMsg,
 			IsError:    true, // 标记为错误，模型看到后会尝试纠正
+			ErrorCode:  schema.ErrToolNotFound,
 		}
 	}
 
@@ -74,12 +75,15 @@ func (r *registryImpl) Execute(ctx context.Context, call schema.ToolCall) schema
 	output, err := tool.Execute(ctx, call.Arguments)
 
 	// 3. 封装结果：将执行结果或底层物理错误封装后返回给 Main Loop
+	// 错误码同时写入结构化字段（供 Recovery 匹配）和文本（供模型阅读）
 	if err != nil {
-		errMsg := fmt.Sprintf("Error executing %s: %v", call.Name, err)
+		code := CodeOf(err)
+		errMsg := fmt.Sprintf("Error [%s] executing %s: %v", code, call.Name, err)
 		return schema.ToolResult{
 			ToolCallID: call.ID,
 			Output:     errMsg,
 			IsError:    true,
+			ErrorCode:  code,
 		}
 	}
 

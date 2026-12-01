@@ -44,7 +44,7 @@ type bashArgs struct {
 func (t *BashTool) Execute(ctx context.Context, args json.RawMessage) (string, error) {
 	var input bashArgs
 	if err := json.Unmarshal(args, &input); err != nil {
-		return "", fmt.Errorf("参数解析失败: %w", err)
+		return "", newToolError(schema.ErrInvalidArgs, "参数解析失败", err)
 	}
 
 	workDir, err := workDirFrom(ctx)
@@ -67,12 +67,21 @@ func (t *BashTool) Execute(ctx context.Context, args json.RawMessage) (string, e
 	outputStr := string(out)
 
 	if errors.Is(timeoutCtx.Err(), context.DeadlineExceeded) {
-		return outputStr + "\n[警告: 命令执行超时(30s)，已被系统终止。如果是启动常驻服务，请将其转入后台。]", nil
+		return "", newToolError(schema.ErrCmdTimeout, fmt.Sprintf("命令执行超时(30s)，已被系统终止\n输出:\n%s", outputStr), nil)
 	}
 
 	// 3. 回传错误，Self-Correction 自愈机制
-	// 当 bash 报错时（err != nil），不要直接 return Go 的 err
-	// 需要把 err 和 outputStr 拼接成字符串返回，利用大模型的自纠错能力分析报错
+	// 127 / 126 是 shell 约定的“命令不存在 / 不可执行”，作为工具错误交给 Recovery
+	// 其它非 0 退出码（如 grep 无匹配返回 1）属于正常结果，拼接成字符串返回，利用大模型的自纠错能力分析
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) {
+		switch exitErr.ExitCode() {
+		case 127:
+			return "", newToolError(schema.ErrCmdNotFound, fmt.Sprintf("命令不存在\n输出:\n%s", outputStr), err)
+		case 126:
+			return "", newToolError(schema.ErrCmdNotExecutable, fmt.Sprintf("命令不可执行\n输出:\n%s", outputStr), err)
+		}
+	}
 	if err != nil {
 		return fmt.Sprintf("执行报错: %v\n输出:\n%s", err, outputStr), nil
 	}

@@ -20,6 +20,8 @@ type AgentEngine struct {
 	registry  tools.Registry
 	// 上下文压缩器，请求模型前对上下文做双重降级压缩
 	compactor *ctxpkg.Compactor
+	// 工具出错时按错误码注入恢复建议
+	recovery *ctxpkg.RecoveryManager
 }
 
 func NewAgentEngine(pool *provider.Pool, r tools.Registry) *AgentEngine {
@@ -27,6 +29,7 @@ func NewAgentEngine(pool *provider.Pool, r tools.Registry) *AgentEngine {
 		providers: pool,
 		registry:  r,
 		compactor: ctxpkg.NewCompactor(3000, 6), // 测试时将阈值调低至 3000，保护区设为 6
+		recovery:  ctxpkg.NewRecoveryManager(),
 	}
 }
 
@@ -172,6 +175,12 @@ func (e *AgentEngine) Run(ctx context.Context, session *Session, prompt string, 
 
 				// 调用底层 Registry 执行工具
 				result := e.registry.Execute(ctx, call)
+
+				// 拦截工具错误，注入恢复建议后再进入上下文
+				if result.IsError {
+					result.Output = e.recovery.Inject(result.ErrorCode, result.Output)
+					log.Printf("[Recovery] %s -> %s\n", call.Name, result.ErrorCode)
+				}
 
 				if reporter != nil {
 					// 为了防止大文件读取导致消息过长被截断，我们仅汇报工具执行状态

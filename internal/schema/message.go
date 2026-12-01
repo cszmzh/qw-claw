@@ -42,4 +42,6 @@ type ToolResult struct {
 	ToolCallID string `json:"tool_call_id"`
 	Output     string `json:"output"`   // 例如控制台输出或报错
 	IsError    bool   `json:"is_error"` // 是否失败
+	// 失败时的领域错误码
+	ErrorCode ErrorCode `json:"error_code,omitempty"`
 }

@@ -80,13 +80,13 @@ func (t *MCPTool) Execute(ctx context.Context, args json.RawMessage) (string, er
 
 	res, err := t.session.CallTool(timeoutCtx, params)
 	if err != nil {
-		return "", fmt.Errorf("调用 MCP 工具失败: %w", err)
+		return "", newToolError(schema.ErrMCPCallFailed, "调用 MCP 工具失败", err)
 	}
 
 	// 3. 业务错误交给 Registry 标记 IsError，利用模型的自纠错能力
 	output := mcpResultToText(res)
 	if res.IsError {
-		return "", errors.New(output)
+		return "", newToolError(schema.ErrMCPCallFailed, output, nil)
 	}
 	if output == "" {
 		return "工具执行成功，无输出。", nil
