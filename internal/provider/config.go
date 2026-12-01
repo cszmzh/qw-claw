@@ -24,18 +24,22 @@ const (
 //   - LLM_BASE_URL：自定义 API 地址，未设置时 panic
 //   - API_KEY：API 密钥（两种消息格式共用）
 func NewProviderFromEnv() (LLMProvider, error) {
-	format := MessageFormat(strings.ToLower(strings.TrimSpace(os.Getenv("LLM_MESSAGE_FORMAT"))))
-	if format == "" {
-		format = MessageFormatOpenAI
-	}
-
 	model := strings.TrimSpace(os.Getenv("LLM_MODEL"))
 	if model == "" {
 		panic("请设置 LLM_MODEL 环境变量")
 	}
+	return newProvider(formatFromEnv(), model, strings.TrimSpace(os.Getenv("LLM_BASE_URL")))
+}
 
-	baseURL := strings.TrimSpace(os.Getenv("LLM_BASE_URL"))
+func formatFromEnv() MessageFormat {
+	format := MessageFormat(strings.ToLower(strings.TrimSpace(os.Getenv("LLM_MESSAGE_FORMAT"))))
+	if format == "" {
+		format = MessageFormatOpenAI
+	}
+	return format
+}
 
+func newProvider(format MessageFormat, model, baseURL string) (LLMProvider, error) {
 	switch format {
 	case MessageFormatOpenAI:
 		return NewOpenAIProvider(model, baseURL), nil

@@ -14,18 +14,19 @@ import (
 )
 
 // AgentEngine 引擎。工作区跟随 Session，由调用方在创建会话时指定。
+// 模型与模式（慢思考 / 计划模式）跟随 Session 的 Settings，可在聊天中切换。
 type AgentEngine struct {
-	provider provider.LLMProvider
-	registry tools.Registry
-	// 慢思考模式
-	enableThinking bool
+	providers *provider.Pool
+	registry  tools.Registry
+	// 上下文压缩器，请求模型前对上下文做双重降级压缩
+	compactor *ctxpkg.Compactor
 }
 
-func NewAgentEngine(p provider.LLMProvider, r tools.Registry, enableThinking bool) *AgentEngine {
+func NewAgentEngine(pool *provider.Pool, r tools.Registry) *AgentEngine {
 	return &AgentEngine{
-		provider:       p,
-		registry:       r,
-		enableThinking: enableThinking,
+		providers: pool,
+		registry:  r,
+		compactor: ctxpkg.NewCompactor(3000, 6), // 测试时将阈值调低至 3000，保护区设为 6
 	}
 }
 
@@ -38,8 +39,19 @@ func (e *AgentEngine) Run(ctx context.Context, session *Session, prompt string, 
 	// 工具在执行时从 ctx 读取工作区，同一份 Registry 才能服务不同目录的会话
 	ctx = tools.WithWorkDir(ctx, session.WorkDir)
 
+	// 每次 Run 读取一次会话配置，Run 期间切换的配置从下一次 Run 生效
+	settings := session.Settings()
+	llm, ok := e.providers.Get(settings.Model)
+	if !ok {
+		settings.Model = e.providers.Default()
+		llm, _ = e.providers.Get(settings.Model)
+	}
+	mode := settings.Mode.Info()
+
 	log.Printf("[Engine] 唤醒会话 [%s]，锁定工作区: %s\n", session.ID, session.WorkDir)
-	log.Printf("[Engine] 慢思考模式开关：%v\n", e.enableThinking)
+	log.Printf("[Engine] 模型：%s，模式：%s\n", settings.Model, mode.Mode)
+	log.Printf("[Engine] 慢思考模式开关：%v\n", mode.Thinking)
+	log.Printf("[Engine] 计划模式开关：%v\n", mode.Plan)
 
 	session.Append(schema.Message{
 		Role:    schema.RoleUser,
@@ -47,7 +59,7 @@ func (e *AgentEngine) Run(ctx context.Context, session *Session, prompt string, 
 	})
 
 	// 根据当前 Session 工作区，动态组装最新的 System Prompt（每次运行重建，不写入历史）
-	composer := ctxpkg.NewPromptComposer(session.WorkDir)
+	composer := ctxpkg.NewPromptComposer(session.WorkDir, mode.Plan)
 
 	// 2. 上下文组装 System Prompt + 截取最近的 6 条消息作为 Working Memory
 	// 在实际业务中，由于工具返回结果可能很长，短期工作记忆往往设为 6-10 条足以维系连贯对话
@@ -68,7 +80,7 @@ func (e *AgentEngine) Run(ctx context.Context, session *Session, prompt string, 
 		// ====== 第一阶段：慢思考，取消工具进行强制思考 ======
 		// 仅在首轮规划：后续轮次若每轮都追加计划与执行指令，模型会被持续驱动调用工具而无法结束循环。
 		// 规划结果写入 Session；规划指令和执行指令只存在于本次请求。
-		if e.enableThinking && turnCount == 1 {
+		if mode.Thinking && turnCount == 1 {
 			if reporter != nil {
 				// 开始慢思考
 				reporter.OnThinking(ctx)
@@ -80,14 +92,14 @@ func (e *AgentEngine) Run(ctx context.Context, session *Session, prompt string, 
 			for _, t := range availableTools {
 				toolNames = append(toolNames, t.Name)
 			}
-			planReq := append(append([]schema.Message{}, contextHistory...), schema.Message{
+			planReq := append(append([]schema.Message{}, e.compactor.Compact(contextHistory)...), schema.Message{
 				Role: schema.RoleUser,
 				Content: fmt.Sprintf("【规划阶段】本步骤暂不开放工具调用，但 %s 会在下一步提供给你。"+
 					"请只用中文简要列出接下来的执行计划（要用哪些工具、按什么顺序），不要输出最终答案，也不要输出任何工具调用语法。",
 					strings.Join(toolNames, "、")),
 			})
 
-			thinkResponse, err := e.provider.Generate(ctx, planReq, nil)
+			thinkResponse, err := llm.Generate(ctx, planReq, nil)
 			if err != nil {
 				return fmt.Errorf("慢思考失败，请检查模型调用：%w", err)
 			}
@@ -110,7 +122,11 @@ func (e *AgentEngine) Run(ctx context.Context, session *Session, prompt string, 
 
 		// ====== 第二阶段，带工具的请求 ======
 
-		responseMsg, err := e.provider.Generate(ctx, contextHistory, availableTools)
+		// 向模型发起请求前，执行上下文双重降级压缩
+		// 压缩结果只用于本次请求，contextHistory 保留原文，避免截断后的内容在后续轮次被二次压缩
+		compactedContext := e.compactor.Compact(contextHistory)
+
+		responseMsg, err := llm.Generate(ctx, compactedContext, availableTools)
 		if err != nil {
 			return fmt.Errorf("模型请求失败：%w", err)
 		}

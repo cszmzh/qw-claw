@@ -12,6 +12,12 @@ import (
 	"github.com/cszmzh/qw-claw/internal/schema"
 )
 
+// Settings 会话级配置，可通过聊天指令切换，下一次 Run 生效
+type Settings struct {
+	Model string
+	Mode  Mode
+}
+
 // Session 代表了一次持续的人机交互过程。它负责维护该会话的完整历史。
 type Session struct {
 	ID        string
@@ -19,6 +25,7 @@ type Session struct {
 	CreatedAt time.Time
 	UpdatedAt time.Time
 
+	settings Settings
 	// 存放此 Session 中所有的用户输入、大模型回复和工具调用结果
 	history []schema.Message
 	mu      sync.RWMutex // 读写锁，防止并发读写历史时发生 Data Race
@@ -45,6 +52,19 @@ func (s *Session) Append(msgs ...schema.Message) {
 	// TODO：在真实的工业级实现中（如 Claude Code）
 	// 会在这里将 s.history 以 JSONL 的格式 Append 到 workDir/.qw-claw/sessions/xxx.jsonl 中。
 	// s.SaveToDisk()
+}
+
+func (s *Session) Settings() Settings {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.settings
+}
+
+func (s *Session) UpdateSettings(fn func(*Settings)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	fn(&s.settings)
+	s.UpdatedAt = time.Now()
 }
 
 // GetWorkingMemory 驾驭工程的核心
@@ -88,11 +108,21 @@ func (s *Session) GetWorkingMemory(limit int) []schema.Message {
 type SessionManager struct {
 	sessions map[string]*Session
 	routes   map[string]string // 会话 ID -> 专属工作区
+	defaults Settings          // 新建会话的默认配置
 	mu       sync.RWMutex
 }
 
-var GlobalSessionMgr = &SessionManager{
-	sessions: make(map[string]*Session),
+// SetDefaults 设置新建会话的默认配置，仅对之后新建的会话生效
+func (sm *SessionManager) SetDefaults(s Settings) {
+	sm.mu.Lock()
+	defer sm.mu.Unlock()
+	sm.defaults = s
+}
+
+var GlobalSessionMgr = NewSessionManager()
+
+func NewSessionManager() *SessionManager {
+	return &SessionManager{sessions: make(map[string]*Session)}
 }
 
 // SetWorkDirRoutes 设置会话到工作区的路由，仅对之后新建的会话生效
@@ -115,6 +145,20 @@ func (sm *SessionManager) GetOrCreate(id string, defaultWorkDir string) *Session
 		workDir = dir
 	}
 	session := NewSession(id, workDir)
+	session.settings = sm.defaults
+	sm.sessions[id] = session
+	return session
+}
+
+// Reset 以同一 ID 新建会话：清空历史，保留工作区与配置。
+// 正在运行的 Run 仍持有旧 Session，不受影响
+func (sm *SessionManager) Reset(id string, defaultWorkDir string) *Session {
+	old := sm.GetOrCreate(id, defaultWorkDir)
+
+	sm.mu.Lock()
+	defer sm.mu.Unlock()
+	session := NewSession(id, old.WorkDir)
+	session.settings = old.Settings()
 	sm.sessions[id] = session
 	return session
 }

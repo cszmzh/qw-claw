@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/cszmzh/qw-claw/internal/command"
 	"github.com/cszmzh/qw-claw/internal/engine"
 	lark "github.com/larksuite/oapi-sdk-go/v3"
 	"github.com/larksuite/oapi-sdk-go/v3/event/dispatcher"
@@ -19,10 +20,11 @@ type FeishuBot struct {
 	appID     string
 	appSecret string
 	engine    *engine.AgentEngine // 持有核心引擎引用
+	commands  *command.Router     // 聊天指令路由
 	workDir   string              // 新建会话绑定的工作区
 }
 
-func NewFeishuBot(eng *engine.AgentEngine, workDir string) *FeishuBot {
+func NewFeishuBot(eng *engine.AgentEngine, cmds *command.Router, workDir string) *FeishuBot {
 	appID := os.Getenv("FEISHU_APP_ID")
 	appSecret := os.Getenv("FEISHU_APP_SECRET")
 
@@ -38,6 +40,7 @@ func NewFeishuBot(eng *engine.AgentEngine, workDir string) *FeishuBot {
 		appID:     appID,
 		appSecret: appSecret,
 		engine:    eng,
+		commands:  cmds,
 		workDir:   workDir,
 	}
 }
@@ -58,6 +61,12 @@ func (b *FeishuBot) GetEventDispatcher() *dispatcher.EventDispatcher {
 
 			chatId := *event.Event.Message.ChatId
 			log.Printf("[Feishu] 收到会话 %s 消息: %s\n", chatId, contentStr)
+
+			// 聊天指令在本地即时处理；飞书暂不支持卡片回调，选项以文本列表返回
+			if reply, ok := b.commands.Dispatch("feishu:"+chatId, b.workDir, contentStr); ok {
+				go (&FeishuReporter{client: b.client, chatId: chatId}).sendMsg(reply.PlainText())
+				return nil
+			}
 
 			// 注意：收到消息后，不能阻塞 HTTP 回调
 			// 我们要为每个请求开启一个独立的 Goroutine 跑 Agent 任务

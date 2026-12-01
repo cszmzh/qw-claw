@@ -2,25 +2,31 @@ package wecom
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log"
 	"os"
 
+	"github.com/cszmzh/qw-claw/internal/command"
 	"github.com/cszmzh/qw-claw/internal/engine"
 	aibot "github.com/go-sphere/wecom-aibot-go-sdk/aibot"
 )
 
+// 企业微信按钮交互卡片最多支持 6 个按钮，超出时退化为文本列表
+const maxCardButtons = 6
+
 // WecomBot 封装企业微信机器人的配置与核心业务流
 type WecomBot struct {
-	client  *aibot.WSClient
-	botID   string
-	secret  string
-	engine  *engine.AgentEngine // 持有核心引擎引用
-	workDir string              // 新建会话绑定的工作区
+	client   *aibot.WSClient
+	botID    string
+	secret   string
+	engine   *engine.AgentEngine // 持有核心引擎引用
+	commands *command.Router     // 聊天指令路由
+	workDir  string              // 新建会话绑定的工作区
 }
 
 // NewWecomBot 创建企业微信机器人实例
-func NewWecomBot(eng *engine.AgentEngine, workDir string) *WecomBot {
+func NewWecomBot(eng *engine.AgentEngine, cmds *command.Router, workDir string) *WecomBot {
 	botID := os.Getenv("WECOM_BOT_ID")
 	botSecret := os.Getenv("WECOM_BOT_SECRET")
 
@@ -35,11 +41,12 @@ func NewWecomBot(eng *engine.AgentEngine, workDir string) *WecomBot {
 	})
 
 	return &WecomBot{
-		client:  client,
-		botID:   botID,
-		secret:  botSecret,
-		engine:  eng,
-		workDir: workDir,
+		client:   client,
+		botID:    botID,
+		secret:   botSecret,
+		engine:   eng,
+		commands: cmds,
+		workDir:  workDir,
 	}
 }
 
@@ -68,10 +75,20 @@ func (b *WecomBot) Start() {
 		content := msg.Text.Content
 		log.Printf("[Wecom] 收到消息 (from=%s, chat=%s): %s\n", msg.From.UserID, msg.ChatID, content)
 
+		// 聊天指令在本地即时处理，不进入 Agent 循环
+		sessionID := sessionKey(msg.ChatID, msg.From.UserID)
+		if reply, ok := b.commands.Dispatch(sessionID, b.workDir, content); ok {
+			go b.replyCommand(frame, reply)
+			return
+		}
+
 		// 注意：收到消息后，绝不能阻塞 WebSocket 回调
 		// 为每个请求开启一个独立的 Goroutine 跑 Agent 任务
-		go b.handleAgentRun(frame, msg.ChatID, msg.From.UserID, content)
+		go b.handleAgentRun(frame, sessionID, content)
 	})
+
+	// 监听卡片按钮点击：按钮 key 即一条完整指令
+	b.client.OnEventTemplateCardEvent(b.handleCardEvent)
 
 	// 发起连接（后台协程异步拨号）
 	b.client.Connect()
@@ -82,19 +99,84 @@ func (b *WecomBot) Disconnect() {
 	b.client.Disconnect()
 }
 
+// sessionKey 群聊按 chatID、单聊按 userID 隔离会话
+func sessionKey(chatID, userID string) string {
+	if chatID == "" {
+		chatID = userID
+	}
+	return "wecom:" + chatID
+}
+
+// replyCommand 渲染指令结果：有可选项时发按钮卡片，否则发文本
+func (b *WecomBot) replyCommand(frame *aibot.WsFrame, reply command.Reply) {
+	if len(reply.Options) == 0 || len(reply.Options) > maxCardButtons {
+		(&WecomReporter{client: b.client, frame: frame}).sendMsg(reply.PlainText())
+		return
+	}
+
+	card := aibot.TemplateCard{
+		CardType:     string(aibot.TemplateCardTypeButtonInteraction),
+		MainTitle:    &aibot.TemplateCardMainTitle{Title: reply.Title},
+		SubTitleText: reply.Text,
+		TaskID:       aibot.GenerateReqId("task"),
+	}
+	for _, opt := range reply.Options {
+		style := 2
+		if opt.Selected {
+			style = 1
+		}
+		card.ButtonList = append(card.ButtonList, aibot.TemplateCardButton{Text: opt.Label, Style: style, Key: opt.Command})
+	}
+	if _, err := b.client.ReplyTemplateCard(frame, card, nil); err != nil {
+		log.Printf("[Wecom] 发送卡片失败: %v\n", err)
+	}
+}
+
+// handleCardEvent 执行按钮对应的指令，并将原卡片更新为执行结果（需在 5 秒内响应）
+func (b *WecomBot) handleCardEvent(frame *aibot.WsFrame) {
+	var msg aibot.EventMessage
+	var event aibot.TemplateCardEventData
+	if err := aibot.ParseMessageBody(frame, &msg); err != nil {
+		log.Printf("[Wecom] 解析卡片事件失败: %v\n", err)
+		return
+	}
+	if err := json.Unmarshal(msg.Event, &event); err != nil {
+		log.Printf("[Wecom] 解析卡片事件失败: %v\n", err)
+		return
+	}
+	log.Printf("[Wecom] 卡片点击 (from=%s, chat=%s): %s\n", msg.From.UserID, msg.ChatID, event.EventKey)
+
+	reply, ok := b.commands.Dispatch(sessionKey(msg.ChatID, msg.From.UserID), b.workDir, event.EventKey)
+	if !ok {
+		return
+	}
+	text := reply.PlainText()
+	card := aibot.TemplateCard{
+		CardType:     string(aibot.TemplateCardTypeTextNotice),
+		MainTitle:    &aibot.TemplateCardMainTitle{Title: "指令已执行"},
+		SubTitleText: text,
+		CardAction:   &aibot.TemplateCardAction{Type: 0},
+		TaskID:       event.TaskID,
+	}
+	if _, err := b.client.UpdateTemplateCard(frame, card, nil); err != nil {
+		log.Printf("[Wecom] 更新卡片失败，改为发送文本: %v\n", err)
+		chatID := msg.ChatID
+		if chatID == "" {
+			chatID = msg.From.UserID
+		}
+		_, _ = b.client.SendMarkdown(chatID, text)
+	}
+}
+
 // handleAgentRun 是连接企业微信与底层引擎的桥梁
-func (b *WecomBot) handleAgentRun(frame *aibot.WsFrame, chatID, userID, prompt string) {
+func (b *WecomBot) handleAgentRun(frame *aibot.WsFrame, sessionID, prompt string) {
 	// 为当前会话实例化一个专属的 Reporter
 	reporter := &WecomReporter{
 		client: b.client,
 		frame:  frame,
 	}
 
-	sessionID := chatID
-	if sessionID == "" {
-		sessionID = userID
-	}
-	session := engine.GlobalSessionMgr.GetOrCreate("wecom:"+sessionID, b.workDir)
+	session := engine.GlobalSessionMgr.GetOrCreate(sessionID, b.workDir)
 	// 启动引擎
 	err := b.engine.Run(context.Background(), session, prompt, reporter)
 	if err != nil {

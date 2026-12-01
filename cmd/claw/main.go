@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/cszmzh/qw-claw/internal/command"
 	"github.com/cszmzh/qw-claw/internal/engine"
 	"github.com/cszmzh/qw-claw/internal/provider"
 	"github.com/cszmzh/qw-claw/internal/robot/feishu"
@@ -34,7 +35,8 @@ func main() {
 	workDir += "/workspace"
 
 	// 2. 根据配置初始化 Provider（LLM_MESSAGE_FORMAT / LLM_MODEL / LLM_BASE_URL）
-	llmProvider, err := provider.NewProviderFromEnv()
+	// LLM_MODELS 配置可在聊天中通过 /model 切换的模型
+	llmPool, err := provider.NewPoolFromEnv()
 	if err != nil {
 		log.Fatalf("初始化 LLM Provider 失败: %v", err)
 	}
@@ -80,8 +82,15 @@ func main() {
 		log.Printf("[Workspace] 会话 %s -> %s\n", id, dir)
 	}
 
-	// 5. 实例化引擎，enableThinking 是否开启慢思考
-	eng := engine.NewAgentEngine(llmProvider, registry, true)
+	// 5. 实例化引擎；新会话的默认模型与模式来自 env，可在聊天中通过 /model、/mode 切换
+	mode, ok := engine.ParseMode(os.Getenv("AGENT_MODE"))
+	if !ok {
+		mode = engine.ModeThink.Info()
+	}
+	engine.GlobalSessionMgr.SetDefaults(engine.Settings{Model: llmPool.Default(), Mode: mode.Mode})
+	log.Printf("[Engine] 默认模型：%s，默认模式：%s，可选模型：%v\n", llmPool.Default(), mode.Mode, llmPool.Models())
+	eng := engine.NewAgentEngine(llmPool, registry)
+	cmds := command.NewRouter(engine.GlobalSessionMgr, llmPool)
 
 	// 6. 读取机器人开关，按需启动对应服务
 	feishuEnabled := os.Getenv("FEISHU_ENABLED") == "true"
@@ -93,7 +102,7 @@ func main() {
 
 	// 飞书：HTTP 回调服务
 	if feishuEnabled {
-		bot := feishu.NewFeishuBot(eng, workDir)
+		bot := feishu.NewFeishuBot(eng, cmds, workDir)
 		handler := httpserverext.NewEventHandlerFunc(bot.GetEventDispatcher())
 		http.HandleFunc("/webhook/feishu/event", handler)
 
@@ -109,7 +118,7 @@ func main() {
 	// 企业微信：WebSocket 长连接服务
 	var wecomBot *wecom.WecomBot
 	if wecomEnabled {
-		wecomBot = wecom.NewWecomBot(eng, workDir)
+		wecomBot = wecom.NewWecomBot(eng, cmds, workDir)
 		wecomBot.Start()
 		log.Println("🚀 企业微信机器人已启动")
 	}
