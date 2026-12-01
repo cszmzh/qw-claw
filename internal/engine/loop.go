@@ -61,6 +61,24 @@ func (e *AgentEngine) Run(ctx context.Context, session *Session, prompt string, 
 	ctx = context.WithValue(ctx, llmKey{}, llm)
 	ctx = context.WithValue(ctx, reporterKey{}, reporter)
 
+	// 根 Span 覆盖本次 Run 的完整生命周期，无论成功失败都在退出时导出 Trace
+	turnCount := 0
+	ctx, rootSpan := observability.StartSpan(ctx, "Agent.Run")
+	rootSpan.SetAttr("session_id", session.ID)
+	rootSpan.SetAttr("workdir", session.WorkDir)
+	rootSpan.SetAttr("model", settings.Model)
+	rootSpan.SetAttr("mode", string(mode.Mode))
+	defer func() {
+		rootSpan.SetAttr("turn_count", turnCount)
+		rootSpan.End()
+		path, err := observability.ExportToFile(rootSpan, session.WorkDir, session.ID)
+		if err != nil {
+			log.Printf("[Tracing] 导出 Trace 失败: %v\n", err)
+			return
+		}
+		log.Printf("[Tracing] 本次任务的执行链路已保存至 %s\n", path)
+	}()
+
 	log.Printf("[Engine] 唤醒会话 [%s]，锁定工作区: %s\n", session.ID, session.WorkDir)
 	log.Printf("[Engine] 模型：%s，模式：%s\n", settings.Model, mode.Mode)
 	log.Printf("[Engine] 慢思考模式开关：%v\n", mode.Thinking)
@@ -83,12 +101,12 @@ func (e *AgentEngine) Run(ctx context.Context, session *Session, prompt string, 
 	// 死循环探测器按 Run 创建：多个会话会并发执行 Run，共享实例会导致计数串扰与 map 并发写
 	injector := NewReminderInjector()
 
-	turnCount := 0
-
 	// 1. 循环
 	for {
 		turnCount += 1
 		log.Printf("====== [Turn %d] ======\n", turnCount)
+		// 循环体内不能用 defer 结束 Turn Span（会拖到 Run 返回才执行），每个出口都需显式 End
+		turnCtx, turnSpan := observability.StartSpan(ctx, fmt.Sprintf("Turn-%d", turnCount))
 
 		// 获取工具定义
 		availableTools := e.registry.GetAvailableTools()
@@ -115,8 +133,12 @@ func (e *AgentEngine) Run(ctx context.Context, session *Session, prompt string, 
 					strings.Join(toolNames, "、")),
 			})
 
-			thinkResponse, err := llm.Generate(ctx, planReq, nil)
+			thinkCtx, thinkSpan := observability.StartSpan(turnCtx, "LLM.Thinking")
+			thinkResponse, err := llm.Generate(thinkCtx, planReq, nil)
+			thinkSpan.End()
 			if err != nil {
+				turnSpan.SetError(err)
+				turnSpan.End()
 				return fmt.Errorf("慢思考失败，请检查模型调用：%w", err)
 			}
 
@@ -141,11 +163,18 @@ func (e *AgentEngine) Run(ctx context.Context, session *Session, prompt string, 
 		// 向模型发起请求前，执行上下文双重降级压缩
 		// 压缩结果只用于本次请求，contextHistory 保留原文，避免截断后的内容在后续轮次被二次压缩
 		compactedContext := e.compactor.Compact(contextHistory)
+		turnSpan.SetAttr("context_message_count", len(compactedContext))
 
-		responseMsg, err := llm.Generate(ctx, compactedContext, availableTools)
+		actCtx, actSpan := observability.StartSpan(turnCtx, "LLM.Action")
+		responseMsg, err := llm.Generate(actCtx, compactedContext, availableTools)
 		if err != nil {
+			actSpan.End()
+			turnSpan.SetError(err)
+			turnSpan.End()
 			return fmt.Errorf("模型请求失败：%w", err)
 		}
+		actSpan.SetAttr("tool_call_count", len(responseMsg.ToolCalls))
+		actSpan.End()
 
 		// 响应追加到上下文
 		session.Append(*responseMsg)
@@ -159,12 +188,14 @@ func (e *AgentEngine) Run(ctx context.Context, session *Session, prompt string, 
 		// 3. 结束循环判断，如果没有工具调用则跳出
 		if len(responseMsg.ToolCalls) == 0 {
 			log.Println("[Engine] 已完成任务，退出循环")
+			turnSpan.End()
 			break
 		}
 
 		// 4. 行动（Action）与观察（Observation）
+		// 传入 turnCtx，并发工具的 Span 平行挂在当前 Turn 下
 		log.Printf("[Engine] 模型请求调用 %d 个工具...", len(responseMsg.ToolCalls))
-		observationMsgs, toolResults := e.execTools(ctx, e.registry, responseMsg.ToolCalls, reporter, "")
+		observationMsgs, toolResults := e.execTools(turnCtx, e.registry, responseMsg.ToolCalls, reporter, "")
 		log.Println("[Engine] 所有并发工具执行完毕，开始聚合观察结果 (Observation)...")
 
 		// 进入下一轮前做死循环探测，提醒紧跟工具结果，同时写入 Session 与本次 Run 的上下文
@@ -175,6 +206,7 @@ func (e *AgentEngine) Run(ctx context.Context, session *Session, prompt string, 
 		// 【并行 5】将所有的工具执行结果（Observation）持久化到 Session 中，开启下一轮的复盘与推理
 		session.Append(observationMsgs...)
 		contextHistory = append(contextHistory, observationMsgs...)
+		turnSpan.End()
 
 		// 循环回到开头，模型将带着这一批新的 Observation 继续下一轮思考
 	}
@@ -222,24 +254,36 @@ func (e *AgentEngine) RunSub(ctx context.Context, taskPrompt string, registry to
 
 	for turn := 1; turn <= maxSubTurns; turn++ {
 		log.Printf("====== [Subagent Turn %d] ======\n", turn)
+		// ctx 中的父 Span 是 spawn_subagent 的 Tool.Execute，子智能体链路自然挂在其下
+		turnCtx, turnSpan := observability.StartSpan(ctx, fmt.Sprintf("Subagent.Turn-%d", turn))
 
 		// 子任务要求快速响应，不做慢思考，直接预测行动
-		responseMsg, err := llm.Generate(ctx, e.compactor.Compact(contextHistory), availableTools)
+		compactedContext := e.compactor.Compact(contextHistory)
+		turnSpan.SetAttr("context_message_count", len(compactedContext))
+		actCtx, actSpan := observability.StartSpan(turnCtx, "LLM.Action")
+		responseMsg, err := llm.Generate(actCtx, compactedContext, availableTools)
 		if err != nil {
+			actSpan.End()
+			turnSpan.SetError(err)
+			turnSpan.End()
 			return "", fmt.Errorf("子智能体推理失败: %w", err)
 		}
+		actSpan.SetAttr("tool_call_count", len(responseMsg.ToolCalls))
+		actSpan.End()
 		contextHistory = append(contextHistory, *responseMsg)
 
 		// 不再调用工具，说明子智能体已完成汇报
 		if len(responseMsg.ToolCalls) == 0 {
+			turnSpan.End()
 			return responseMsg.Content, nil
 		}
 
-		observationMsgs, toolResults := e.execTools(ctx, registry, responseMsg.ToolCalls, reporter, "[Subagent] ")
+		observationMsgs, toolResults := e.execTools(turnCtx, registry, responseMsg.ToolCalls, reporter, "[Subagent] ")
 		if reminder := injector.CheckAndInject(responseMsg.ToolCalls, toolResults); reminder != nil {
 			observationMsgs = append(observationMsgs, *reminder)
 		}
 		contextHistory = append(contextHistory, observationMsgs...)
+		turnSpan.End()
 	}
 
 	return "", fmt.Errorf("子智能体探索过于深入，超过 %d 轮被强制召回，请给它更明确的指令", maxSubTurns)

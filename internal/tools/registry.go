@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/cszmzh/qw-claw/internal/schema"
 	"log"
+
+	"github.com/cszmzh/qw-claw/internal/observability"
+	"github.com/cszmzh/qw-claw/internal/schema"
 )
 
 // BaseTool 定义所有工具的通用接口
@@ -71,10 +73,18 @@ func (r *registryImpl) GetAvailableTools() []schema.ToolDefinition {
 }
 
 func (r *registryImpl) Execute(ctx context.Context, call schema.ToolCall) schema.ToolResult {
+	// 耗时包含 Middleware 的审批等待，intercepted 属性用于区分
+	ctx, span := observability.StartSpan(ctx, "Tool.Execute")
+	defer span.End()
+	span.SetAttr("tool_name", call.Name)
+	span.SetAttr("arguments", observability.Truncate(string(call.Arguments), 500))
+
 	// 1. 路由查找：如果在注册表中找不到该工具，这是模型产生了幻觉，直接向模型抛出错误
 	tool, exists := r.tools[call.Name]
 	if !exists {
 		errMsg := fmt.Sprintf("Error [%s]: 系统中不存在名为 '%s' 的工具。", schema.ErrToolNotFound, call.Name)
+		span.SetAttr("is_error", true)
+		span.SetAttr("error_code", schema.ErrToolNotFound)
 		return schema.ToolResult{
 			ToolCallID: call.ID,
 			Output:     errMsg,
@@ -87,6 +97,10 @@ func (r *registryImpl) Execute(ctx context.Context, call schema.ToolCall) schema
 	for _, mw := range r.middlewares {
 		if allowed, reason := mw(ctx, call); !allowed {
 			log.Printf("[Registry] 工具 %s 被 Middleware 拦截: %s\n", call.Name, reason)
+			span.SetAttr("is_error", true)
+			span.SetAttr("intercepted", true)
+			span.SetAttr("reject_reason", reason)
+			span.SetAttr("error_code", schema.ErrApprovalRejected)
 			return schema.ToolResult{
 				ToolCallID: call.ID,
 				Output:     fmt.Sprintf("Error [%s]: 执行被系统拦截。原因: %s", schema.ErrApprovalRejected, reason),
@@ -104,6 +118,10 @@ func (r *registryImpl) Execute(ctx context.Context, call schema.ToolCall) schema
 	if err != nil {
 		code := CodeOf(err)
 		errMsg := fmt.Sprintf("Error [%s] executing %s: %v", code, call.Name, err)
+		// 记录 Recovery 注入建议之前的原始报错
+		span.SetAttr("is_error", true)
+		span.SetAttr("error_code", code)
+		span.SetError(err)
 		return schema.ToolResult{
 			ToolCallID: call.ID,
 			Output:     errMsg,
@@ -111,6 +129,10 @@ func (r *registryImpl) Execute(ctx context.Context, call schema.ToolCall) schema
 			ErrorCode:  code,
 		}
 	}
+
+	// 只保留输出预览，防止 Trace 文件过度膨胀
+	span.SetAttr("output_preview", observability.Truncate(output, 200))
+	span.SetAttr("output_len", len(output))
 
 	return schema.ToolResult{
 		ToolCallID: call.ID,

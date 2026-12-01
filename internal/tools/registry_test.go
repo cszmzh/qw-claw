@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cszmzh/qw-claw/internal/observability"
 	"github.com/cszmzh/qw-claw/internal/schema"
 )
 
@@ -51,5 +52,30 @@ func TestMiddlewareChain(t *testing.T) {
 	}
 	if tool.calls != 1 {
 		t.Fatal("被拦截时不应执行工具")
+	}
+}
+
+func TestExecuteRecordsToolSpan(t *testing.T) {
+	r := NewRegistry()
+	r.Register(&countingTool{})
+	allow := true
+	r.Use(func(context.Context, schema.ToolCall) (bool, string) { return allow, "人工拒绝" })
+
+	ctx, root := observability.StartSpan(context.Background(), "Turn-1")
+	r.Execute(ctx, schema.ToolCall{ID: "c1", Name: "count", Arguments: json.RawMessage(`{"a":1}`)})
+	allow = false
+	r.Execute(ctx, schema.ToolCall{ID: "c2", Name: "count"})
+
+	if len(root.Children) != 2 {
+		t.Fatalf("children = %d, want 2", len(root.Children))
+	}
+	ok, rejected := root.Children[0], root.Children[1]
+	if ok.Name != "Tool.Execute" || ok.Attributes["tool_name"] != "count" || ok.Attributes["arguments"] != `{"a":1}` ||
+		ok.Attributes["output_preview"] != "ok" || ok.Attributes["output_len"] != 2 || ok.EndTime.IsZero() {
+		t.Fatalf("成功调用的 Span 不符合预期: %+v", ok)
+	}
+	if rejected.Attributes["intercepted"] != true || rejected.Attributes["reject_reason"] != "人工拒绝" ||
+		rejected.Attributes["error_code"] != schema.ErrApprovalRejected {
+		t.Fatalf("拦截调用的 Span 不符合预期: %+v", rejected.Attributes)
 	}
 }

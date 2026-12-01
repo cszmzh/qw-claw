@@ -69,7 +69,13 @@ func (t *CostTracker) Generate(ctx context.Context, msgs []schema.Message, avail
 	respMsg, err := t.next.Generate(ctx, msgs, availableTools)
 	latency := time.Since(startTime)
 
+	// 当前 Span 由 engine 创建（LLM.Thinking / LLM.Action），这里只补充模型维度的数据
+	span := SpanFromContext(ctx)
+	span.SetAttr("model", t.modelName)
+	span.SetAttr("latency_ms", latency.Milliseconds())
+
 	if err != nil {
+		span.SetError(err)
 		log.Printf("[Tracker] ❌ %s 调用失败，耗时: %v\n", t.modelName, latency)
 		return respMsg, err
 	}
@@ -82,6 +88,9 @@ func (t *CostTracker) Generate(ctx context.Context, msgs []schema.Message, avail
 	promptTokens := respMsg.Usage.PromptTokens
 	completionTokens := respMsg.Usage.CompletionTokens
 	cost := Cost(t.modelName, promptTokens, completionTokens)
+	span.SetAttr("prompt_tokens", promptTokens)
+	span.SetAttr("completion_tokens", completionTokens)
+	span.SetAttr("cost_cny", cost)
 	log.Printf("[Tracker] 📊 %s 调用完成 | 耗时: %v | 输入: %d tk | 输出: %d tk | 花费: ¥%.6f\n",
 		t.modelName, latency, promptTokens, completionTokens, cost)
 

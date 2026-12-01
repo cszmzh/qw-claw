@@ -19,6 +19,9 @@ mcp.json
 /dist/
 /bin/
 
+# 运行时 Trace（.claw/skills 需要提交，不能整体忽略 .claw/）
+.claw/traces/
+
 # 测试与覆盖率
 *.out
 *.test
