@@ -70,6 +70,9 @@ func (e *AgentEngine) Run(ctx context.Context, session *Session, prompt string, 
 	contextHistory := []schema.Message{composer.Build()}
 	contextHistory = append(contextHistory, session.GetWorkingMemory(6)...)
 
+	// 死循环探测器按 Run 创建：多个会话会并发执行 Run，共享实例会导致计数串扰与 map 并发写
+	injector := NewReminderInjector()
+
 	turnCount := 0
 
 	// 1. 循环
@@ -156,6 +159,8 @@ func (e *AgentEngine) Run(ctx context.Context, session *Session, prompt string, 
 		// 【并行 1】预分配一个固定长度的切片，用于安全地存放各个并发工具的执行结果（Observation）
 		// 长度与 ToolCalls 的数量一致
 		observationMsgs := make([]schema.Message, len(responseMsg.ToolCalls))
+		// 原始执行结果，供 Reminder 在本轮结束时分析
+		toolResults := make([]schema.ToolResult, len(responseMsg.ToolCalls))
 
 		// 【并行 2】声明 WaitGroup 用于阻塞等待所有协程完成
 		var wg sync.WaitGroup
@@ -202,6 +207,7 @@ func (e *AgentEngine) Run(ctx context.Context, session *Session, prompt string, 
 
 				// 【线程安全】由于每个 Goroutine 操作的是预分配切片的不同索引，这里不需要加锁 (Mutex)
 				observationMsgs[idx] = obsMsg
+				toolResults[idx] = result
 
 			}(i, toolCall) // 闭包传参
 		}
@@ -209,6 +215,11 @@ func (e *AgentEngine) Run(ctx context.Context, session *Session, prompt string, 
 		// 【并行 4】Join 阻塞等待：主循环挂起，直到所有的并发协程全部执行完毕
 		wg.Wait()
 		log.Println("[Engine] 所有并发工具执行完毕，开始聚合观察结果 (Observation)...")
+
+		// 进入下一轮前做死循环探测，提醒紧跟工具结果，同时写入 Session 与本次 Run 的上下文
+		if reminder := injector.CheckAndInject(responseMsg.ToolCalls, toolResults); reminder != nil {
+			observationMsgs = append(observationMsgs, *reminder)
+		}
 
 		// 【并行 5】将所有的工具执行结果（Observation）持久化到 Session 中，开启下一轮的复盘与推理
 		session.Append(observationMsgs...)
