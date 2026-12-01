@@ -1,0 +1,29 @@
+internal/engine/reminder.go
+  s_e507edab95fd50::t_efa963f51d4a66 1-90
+internal/engine/loop.go
+  s_e507edab95fd50::t_ba022a35c5fbec 219-223
+  s_e507edab95fd50::t_7b543b55a4487d 162-163
+  s_e507edab95fd50::t_ad3364cee82aa7 73-75
+  s_e507edab95fd50::t_c6f51d3495eb33 210
+internal/engine/reminder_test.go
+  s_e507edab95fd50::t_eaee6b721ade86 16
+  s_e507edab95fd50::t_62d6ac8a767af8 88
+  s_e507edab95fd50::t_f171c5c0ffc1a8 11,15,20,23,41,43-45,48,52,60,75,85-86
+  s_e507edab95fd50::t_94a289a64aa3d5 1-10,12-14,17-19,21-22,24-40,42,46-47,49-51,53-59,61-74,76-84,87,89-100
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7b406b961b6f984f6c495e20241c21c9348d57fe",
+  "prompts": {},
+  "sessions": {
+    "s_e507edab95fd50": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "a488befe-2421-48dd-80fb-8e1e5a3c3ace",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Zach <cszmzh@gmail.com>"
+    }
+  }
+}
