@@ -1,0 +1,41 @@
+internal/engine/loop.go
+  s_71d91c7153fe28::t_ceb0a1ed71c641 64-81
+  s_71d91c7153fe28::t_5c0bf3f2134875 136-138,140-141
+  s_71d91c7153fe28::t_60186b72fa5970 166,168-169,171-173,176-177
+  s_71d91c7153fe28::t_935b21c372b017 191,196,198
+  s_71d91c7153fe28::t_845b26973f71ad 209
+  s_71d91c7153fe28::t_5baa3f328e97d1 257-258,261-264,266-268,271-272,277,281,286
+  s_71d91c7153fe28::t_fe3e8db3de5125 108-109
+internal/observability/tracker.go
+  s_71d91c7153fe28::t_1a80d15c49b28a 72-76,78
+  s_71d91c7153fe28::t_5b0bb313a8cc15 91-93
+internal/tools/registry_test.go
+  s_71d91c7153fe28::t_26350436e7b0ef 57-81
+  s_71d91c7153fe28::t_4ddb777c1fbfc6 9
+internal/observability/trace.go
+  s_71d91c7153fe28::t_d69276d2dd0d3d 1-102
+internal/tools/registry.go
+  s_71d91c7153fe28::t_2edd6b4c6e039a 8-10,76-81,86-87,100-103,121-124,133-135
+  s_71d91c7153fe28::t_0ba57bfb2275e5 136
+internal/observability/trace_test.go
+  s_71d91c7153fe28::t_cd70a44e4eb527 1-121
+.gitignore
+  s_71d91c7153fe28::t_bf4a62196c6a52 22-23
+  s_71d91c7153fe28::t_55663d7941f321 24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9b0bf7f2269b015cd44c221c64d61018b168f815",
+  "prompts": {},
+  "sessions": {
+    "s_71d91c7153fe28": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "419729c6-6e71-4796-94a1-c1ea59c40471",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Zach <cszmzh@gmail.com>"
+    }
+  }
+}
