@@ -5,18 +5,21 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/cszmzh/qw-claw/internal/approval"
 	"github.com/cszmzh/qw-claw/internal/engine"
 	"github.com/cszmzh/qw-claw/internal/provider"
 )
 
 // NewRouter 创建注册了内置指令的路由
-func NewRouter(sessions *engine.SessionManager, models *provider.Pool) *Router {
+func NewRouter(sessions *engine.SessionManager, models *provider.Pool, approvals *approval.Manager) *Router {
 	r := newRouter()
-	b := &builtins{sessions: sessions, models: models}
+	b := &builtins{sessions: sessions, models: models, approvals: approvals}
 
 	r.Register("model", "查看或切换模型，如 /model "+models.Default(), b.model)
 	r.Register("mode", "查看或切换模式（fast / think / plan）", b.mode)
 	r.Register("new", "新建会话，清空历史，保留当前模型与模式", b.newSession)
+	r.Register("approve", "批准高危操作，如 /approve a1b2c3", b.approve)
+	r.Register("reject", "拒绝高危操作，如 /reject a1b2c3", b.reject)
 	r.Register("help", "查看可用指令", func(_, _, _ string) Reply {
 		return Reply{Text: r.Help()}
 	})
@@ -24,8 +27,9 @@ func NewRouter(sessions *engine.SessionManager, models *provider.Pool) *Router {
 }
 
 type builtins struct {
-	sessions *engine.SessionManager
-	models   *provider.Pool
+	sessions  *engine.SessionManager
+	models    *provider.Pool
+	approvals *approval.Manager
 }
 
 // currentModel 返回会话实际使用的模型，与引擎的回退逻辑保持一致
@@ -85,6 +89,29 @@ func (b *builtins) modeChoices(session *engine.Session, tip string) Reply {
 func (b *builtins) newSession(sessionID, workDir, _ string) Reply {
 	s := b.sessions.Reset(sessionID, workDir).Settings()
 	return Reply{Text: fmt.Sprintf("🆕 已新建会话，历史已清空\n当前模型：%s，模式：%s", b.currentModel(s), s.Mode.Info().Mode)}
+}
+
+func (b *builtins) approve(sessionID, _, args string) Reply {
+	return b.resolve(sessionID, args, true)
+}
+
+func (b *builtins) reject(sessionID, _, args string) Reply {
+	return b.resolve(sessionID, args, false)
+}
+
+// resolve 在机器人回调协程中执行，唤醒挂起等待审批的引擎协程
+func (b *builtins) resolve(sessionID, id string, allowed bool) Reply {
+	if id == "" {
+		return Reply{Text: "请附带任务 ID，如 /approve a1b2c3"}
+	}
+	title, reason := "🚫 已拒绝", "人类管理员认为该操作存在风险，已拒绝执行"
+	if allowed {
+		title, reason = "✅ 已批准", ""
+	}
+	if err := b.approvals.Resolve(sessionID, id, allowed, reason); err != nil {
+		return Reply{Title: "审批未生效", Text: fmt.Sprintf("任务 %s：%v（可能已超时或在其他会话中）", id, err)}
+	}
+	return Reply{Title: title, Text: "任务 ID：" + id}
 }
 
 func joinLines(lines ...string) string {

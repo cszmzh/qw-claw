@@ -37,6 +37,8 @@ func (rm *RecoveryManager) Inject(code schema.ErrorCode, rawError string) string
 		hint = "你只能调用工具列表中已声明的工具，请检查工具名称拼写，不要编造工具。"
 	case schema.ErrInvalidArgs:
 		hint = "工具参数不是合法的 JSON 或不符合 input_schema。请对照工具定义检查参数名、类型和必填项后重试。"
+	case schema.ErrApprovalRejected:
+		hint = "该操作被系统安全策略或人类管理员拒绝。不要原样重试同一命令，请换用更安全的方案，或直接向用户说明情况并询问下一步。"
 	default:
 		return rawError
 	}

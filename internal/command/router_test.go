@@ -1,9 +1,12 @@
 package command
 
 import (
+	"context"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/cszmzh/qw-claw/internal/approval"
 	"github.com/cszmzh/qw-claw/internal/engine"
 	"github.com/cszmzh/qw-claw/internal/provider"
 	"github.com/cszmzh/qw-claw/internal/schema"
@@ -12,6 +15,10 @@ import (
 const sid = "test:chat"
 
 func newTestRouter(t *testing.T) (*Router, *engine.SessionManager) {
+	return newTestRouterWith(t, approval.NewManager(time.Minute))
+}
+
+func newTestRouterWith(t *testing.T, approvals *approval.Manager) (*Router, *engine.SessionManager) {
 	t.Setenv("API_KEY", "test")
 	t.Setenv("LLM_BASE_URL", "http://localhost")
 	t.Setenv("LLM_MESSAGE_FORMAT", "openai")
@@ -28,7 +35,48 @@ func newTestRouter(t *testing.T) (*Router, *engine.SessionManager) {
 
 	sessions := engine.NewSessionManager()
 	sessions.SetDefaults(engine.Settings{Model: pool.Default(), Mode: engine.ModeThink})
-	return NewRouter(sessions, pool), sessions
+	return NewRouter(sessions, pool, approvals), sessions
+}
+
+type chanPrompter chan approval.Request
+
+func (p chanPrompter) PromptApproval(_ context.Context, req approval.Request) error {
+	p <- req
+	return nil
+}
+
+func TestApproveCommand(t *testing.T) {
+	approvals := approval.NewManager(time.Minute)
+	r, _ := newTestRouterWith(t, approvals)
+
+	for _, tc := range []struct {
+		cmd     string
+		allowed bool
+	}{{"/approve", true}, {"/reject", false}} {
+		p := make(chanPrompter, 1)
+		ctx := approval.WithPrompter(approval.WithSession(context.Background(), sid), p)
+		out := make(chan approval.Result, 1)
+		go func() { out <- approvals.Wait(ctx, approval.Request{SessionID: sid}) }()
+		id := (<-p).ID
+
+		if reply, _ := r.Dispatch("other:chat", "/tmp", tc.cmd+" "+id); reply.Title != "审批未生效" {
+			t.Fatalf("其他会话不应能审批: %+v", reply)
+		}
+		reply, ok := r.Dispatch(sid, "/tmp", "@qw-claw "+tc.cmd+" "+id)
+		if !ok || reply.Title == "审批未生效" {
+			t.Fatalf("unexpected reply: %+v", reply)
+		}
+		if res := <-out; res.Allowed != tc.allowed {
+			t.Fatalf("%s 结果 = %+v", tc.cmd, res)
+		}
+		if reply, _ := r.Dispatch(sid, "/tmp", tc.cmd+" "+id); reply.Title != "审批未生效" {
+			t.Fatalf("重复审批应提示未生效: %+v", reply)
+		}
+	}
+
+	if reply, _ := r.Dispatch(sid, "/tmp", "/approve"); !strings.Contains(reply.Text, "任务 ID") {
+		t.Fatalf("缺少 ID 时应提示用法: %+v", reply)
+	}
 }
 
 func TestDispatchPassThrough(t *testing.T) {

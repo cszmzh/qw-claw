@@ -16,4 +16,5 @@ const (
 	ErrCmdNotExecutable  ErrorCode = "ERR_CMD_NOT_EXECUTABLE" // bash 退出码 126
 	ErrCmdTimeout        ErrorCode = "ERR_CMD_TIMEOUT"
 	ErrMCPCallFailed     ErrorCode = "ERR_MCP_CALL_FAILED"
+	ErrApprovalRejected  ErrorCode = "ERR_APPROVAL_REJECTED" // 被 Middleware 拦截或人工审批拒绝
 )

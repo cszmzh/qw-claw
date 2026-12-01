@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 
+	"github.com/cszmzh/qw-claw/internal/approval"
 	"github.com/cszmzh/qw-claw/internal/command"
 	"github.com/cszmzh/qw-claw/internal/engine"
 	aibot "github.com/go-sphere/wecom-aibot-go-sdk/aibot"
@@ -14,6 +15,9 @@ import (
 
 // 企业微信按钮交互卡片最多支持 6 个按钮，超出时退化为文本列表
 const maxCardButtons = 6
+
+// 卡片副标题过长会被截断显示，审批卡片中的工具参数只展示前若干字
+const maxCardArgsRunes = 120
 
 // WecomBot 封装企业微信机器人的配置与核心业务流
 type WecomBot struct {
@@ -150,10 +154,13 @@ func (b *WecomBot) handleCardEvent(frame *aibot.WsFrame) {
 	if !ok {
 		return
 	}
-	text := reply.PlainText()
+	title, text := "指令已执行", reply.PlainText()
+	if reply.Title != "" && len(reply.Options) == 0 {
+		title, text = reply.Title, reply.Text
+	}
 	card := aibot.TemplateCard{
 		CardType:     string(aibot.TemplateCardTypeTextNotice),
-		MainTitle:    &aibot.TemplateCardMainTitle{Title: "指令已执行"},
+		MainTitle:    &aibot.TemplateCardMainTitle{Title: title},
 		SubTitleText: text,
 		CardAction:   &aibot.TemplateCardAction{Type: 0},
 		TaskID:       event.TaskID,
@@ -177,8 +184,10 @@ func (b *WecomBot) handleAgentRun(frame *aibot.WsFrame, sessionID, prompt string
 	}
 
 	session := engine.GlobalSessionMgr.GetOrCreate(sessionID, b.workDir)
+	// 高危操作的审批卡片发回当前会话，按钮点击也只对当前会话生效
+	ctx := approval.WithPrompter(approval.WithSession(context.Background(), sessionID), reporter)
 	// 启动引擎
-	err := b.engine.Run(context.Background(), session, prompt, reporter)
+	err := b.engine.Run(ctx, session, prompt, reporter)
 	if err != nil {
 		reporter.sendMsg(fmt.Sprintf("❌ Agent 运行崩溃: %v", err))
 	}
@@ -219,5 +228,35 @@ func (r *WecomReporter) OnMessage(ctx context.Context, content string) {
 	r.sendMsg(content)
 }
 
-// 编译时类型检查：确保 WecomReporter 实现了 Reporter 接口
-var _ engine.Reporter = (*WecomReporter)(nil)
+// PromptApproval 回复带「批准 / 拒绝」按钮的卡片，按钮 key 即审批指令，点击后由 handleCardEvent 处理
+func (r *WecomReporter) PromptApproval(ctx context.Context, req approval.Request) error {
+	card := aibot.TemplateCard{
+		CardType:     string(aibot.TemplateCardTypeButtonInteraction),
+		MainTitle:    &aibot.TemplateCardMainTitle{Title: "⚠️ 高危操作审批", Desc: "任务 ID：" + req.ID},
+		SubTitleText: fmt.Sprintf("工具：%s\n参数：%s", req.ToolName, truncateRunes(req.Args, maxCardArgsRunes)),
+		TaskID:       aibot.GenerateReqId("task"),
+		ButtonList: []aibot.TemplateCardButton{
+			{Text: "批准", Style: 1, Key: "/approve " + req.ID},
+			{Text: "拒绝", Style: 2, Key: "/reject " + req.ID},
+		},
+	}
+	if _, err := r.client.ReplyTemplateCard(r.frame, card, nil); err != nil {
+		log.Printf("[Wecom] 发送审批卡片失败，改为发送文本: %v\n", err)
+		r.sendMsg(fmt.Sprintf("⚠️ **高危操作审批请求**\n- 工具：%s\n- 参数：%s\n\n任务 ID：%s\n👉 请回复 \"/approve %s\" 放行，或 \"/reject %s\" 拒绝",
+			req.ToolName, req.Args, req.ID, req.ID, req.ID))
+	}
+	return nil
+}
+
+func truncateRunes(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n]) + "..."
+	}
+	return s
+}
+
+// 编译时类型检查：确保 WecomReporter 实现了 Reporter 与审批接口
+var (
+	_ engine.Reporter   = (*WecomReporter)(nil)
+	_ approval.Prompter = (*WecomReporter)(nil)
+)

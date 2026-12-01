@@ -20,9 +20,15 @@ type BaseTool interface {
 	Execute(ctx context.Context, args json.RawMessage) (string, error)
 }
 
+// MiddlewareFunc 在工具执行前拦截调用；返回 false 时工具不会执行，rejectReason 回传给模型
+type MiddlewareFunc func(ctx context.Context, call schema.ToolCall) (allowed bool, rejectReason string)
+
 type Registry interface {
 	// Register 挂载新工具
 	Register(tool BaseTool)
+
+	// Use 全局挂载 Middleware，对所有工具生效，按挂载顺序执行
+	Use(mw MiddlewareFunc)
 
 	// GetAvailableTools 返回当前所有可用的工具 Schema
 	GetAvailableTools() []schema.ToolDefinition
@@ -32,13 +38,19 @@ type Registry interface {
 }
 
 type registryImpl struct {
-	tools map[string]BaseTool
+	tools       map[string]BaseTool
+	middlewares []MiddlewareFunc
 }
 
 func NewRegistry() Registry {
 	return &registryImpl{
 		tools: make(map[string]BaseTool),
 	}
+}
+
+// Use 需在服务启动前调用，运行期间不支持并发挂载
+func (r *registryImpl) Use(mw MiddlewareFunc) {
+	r.middlewares = append(r.middlewares, mw)
 }
 
 func (r *registryImpl) Register(tool BaseTool) {
@@ -71,10 +83,23 @@ func (r *registryImpl) Execute(ctx context.Context, call schema.ToolCall) schema
 		}
 	}
 
-	// 2. 执行工具逻辑：将原始的 JSON 字节流直接丢给具体工具
+	// 2. 依次运行 Middleware，任一拒绝即不执行工具，以错误形式让模型读到拒绝原因
+	for _, mw := range r.middlewares {
+		if allowed, reason := mw(ctx, call); !allowed {
+			log.Printf("[Registry] 工具 %s 被 Middleware 拦截: %s\n", call.Name, reason)
+			return schema.ToolResult{
+				ToolCallID: call.ID,
+				Output:     fmt.Sprintf("Error [%s]: 执行被系统拦截。原因: %s", schema.ErrApprovalRejected, reason),
+				IsError:    true,
+				ErrorCode:  schema.ErrApprovalRejected,
+			}
+		}
+	}
+
+	// 3. 执行工具逻辑：将原始的 JSON 字节流直接丢给具体工具
 	output, err := tool.Execute(ctx, call.Arguments)
 
-	// 3. 封装结果：将执行结果或底层物理错误封装后返回给 Main Loop
+	// 4. 封装结果：将执行结果或底层物理错误封装后返回给 Main Loop
 	// 错误码同时写入结构化字段（供 Recovery 匹配）和文本（供模型阅读）
 	if err != nil {
 		code := CodeOf(err)

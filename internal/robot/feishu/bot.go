@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/cszmzh/qw-claw/internal/approval"
 	"github.com/cszmzh/qw-claw/internal/command"
 	"github.com/cszmzh/qw-claw/internal/engine"
 	lark "github.com/larksuite/oapi-sdk-go/v3"
@@ -90,9 +91,12 @@ func (b *FeishuBot) handleAgentRun(chatId string, prompt string) {
 		chatId: chatId,
 	}
 
-	session := engine.GlobalSessionMgr.GetOrCreate("feishu:"+chatId, b.workDir)
+	sessionID := "feishu:" + chatId
+	session := engine.GlobalSessionMgr.GetOrCreate(sessionID, b.workDir)
+	// 高危操作的审批请求发回当前会话，审批口令也只接受来自当前会话的回复
+	ctx := approval.WithPrompter(approval.WithSession(context.Background(), sessionID), reporter)
 	// 启动引擎
-	err := b.engine.Run(context.Background(), session, prompt, reporter)
+	err := b.engine.Run(ctx, session, prompt, reporter)
 	if err != nil {
 		reporter.sendMsg(fmt.Sprintf("❌ Agent 运行崩溃: %v", err))
 	}
@@ -148,5 +152,15 @@ func (r *FeishuReporter) OnMessage(ctx context.Context, content string) {
 	r.sendMsg(content)
 }
 
-// 编译时类型检查：确保 FeishuReporter 实现了 Reporter 接口
-var _ engine.Reporter = (*FeishuReporter)(nil)
+// PromptApproval 以文本口令的方式请求审批，用户回复的 /approve、/reject 由指令路由处理
+func (r *FeishuReporter) PromptApproval(ctx context.Context, req approval.Request) error {
+	r.sendMsg(fmt.Sprintf("⚠️ **高危操作审批请求**\nAgent 试图执行以下动作：\n- 工具：%s\n- 参数：%s\n\n任务 ID：%s\n👉 请回复 \"/approve %s\" 放行，或 \"/reject %s\" 拒绝",
+		req.ToolName, req.Args, req.ID, req.ID, req.ID))
+	return nil
+}
+
+// 编译时类型检查：确保 FeishuReporter 实现了 Reporter 与审批接口
+var (
+	_ engine.Reporter   = (*FeishuReporter)(nil)
+	_ approval.Prompter = (*FeishuReporter)(nil)
+)

@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/cszmzh/qw-claw/internal/approval"
 	"github.com/cszmzh/qw-claw/internal/command"
 	"github.com/cszmzh/qw-claw/internal/engine"
 	"github.com/cszmzh/qw-claw/internal/provider"
@@ -41,8 +42,11 @@ func main() {
 		log.Fatalf("初始化 LLM Provider 失败: %v", err)
 	}
 
-	// 3. 初始化 Tool Registry
+	// 3. 初始化 Tool Registry，并全局挂载高危操作审批 Middleware
+	// 命中高危特征的调用会挂起引擎协程，等待用户在聊天中审批，超时自动拒绝
+	approvals := approval.NewManager(10 * time.Minute)
 	registry := tools.NewRegistry()
+	registry.Use(approval.Middleware(approvals))
 
 	// 4. 挂载工具（工作区由 Session 在运行时通过 ctx 传入）
 	registry.Register(tools.NewReadFileTool())
@@ -90,7 +94,7 @@ func main() {
 	engine.GlobalSessionMgr.SetDefaults(engine.Settings{Model: llmPool.Default(), Mode: mode.Mode})
 	log.Printf("[Engine] 默认模型：%s，默认模式：%s，可选模型：%v\n", llmPool.Default(), mode.Mode, llmPool.Models())
 	eng := engine.NewAgentEngine(llmPool, registry)
-	cmds := command.NewRouter(engine.GlobalSessionMgr, llmPool)
+	cmds := command.NewRouter(engine.GlobalSessionMgr, llmPool, approvals)
 
 	// 6. 读取机器人开关，按需启动对应服务
 	feishuEnabled := os.Getenv("FEISHU_ENABLED") == "true"
