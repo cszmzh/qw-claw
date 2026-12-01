@@ -1,0 +1,86 @@
+internal/engine/mode.go
+  s_d62de9e0849b13::t_d87770ca0b7dc7 1-44
+cmd/claw/main.go
+  s_d62de9e0849b13::t_bcf75adc9741d2 38-39
+  s_d62de9e0849b13::t_561e4ca1d9ea4b 85-87,89-93
+  s_d62de9e0849b13::t_5473d9d2a9401b 88
+  s_d62de9e0849b13::t_3d57fd9483be2e 14,105,121
+internal/provider/config.go
+  s_d62de9e0849b13::t_bae9090b369541 31-32,34-40,42
+internal/command/router_test.go
+  s_d62de9e0849b13::t_d3d28239b9b610 1-113
+internal/robot/feishu/bot.go
+  s_d62de9e0849b13::t_2ebad0ba010cf7 65-70
+  s_d62de9e0849b13::t_f331cbaa0d64bf 23,27
+  s_d62de9e0849b13::t_807be3a4233c2a 43
+  s_d62de9e0849b13::t_aabacfda76982e 7
+internal/command/builtin.go
+  s_d62de9e0849b13::t_9e3039f7a0615a 1-92
+internal/context/composer.go
+  s_d62de9e0849b13::t_ce5cb04cae9ee9 13,17,20
+  s_d62de9e0849b13::t_edcdc5470f0388 44-73
+internal/engine/loop.go
+  s_d62de9e0849b13::t_e176551a565aa8 83,102,129
+  s_d62de9e0849b13::t_b76e0a9d5ae517 17,19-20,25,27-29
+  s_d62de9e0849b13::t_6cac46cf158c5b 62
+  s_5f954d39bb5dd0::t_d227b001bb499b 21-22
+  s_5f954d39bb5dd0::t_bdeafd94c55cec 95
+  s_5f954d39bb5dd0::t_6203aca5fe4f3b 126-128
+  s_d62de9e0849b13::t_c82d0fef2a639f 42-50,52-54
+  s_d62de9e0849b13::t_2979ec8545fad5 125
+internal/engine/session.go
+  s_d62de9e0849b13::t_5b08a3012682a9 57-69
+  s_d62de9e0849b13::t_25b80a25c226af 111,115-119
+  s_d62de9e0849b13::t_879a03439f86dc 120,148-161
+  s_d62de9e0849b13::t_4067adfd2e0d8c 15-20,28
+  s_d62de9e0849b13::t_b22080c88f1613 122-125
+  s_74bbee1e5223fd::t_7aa15f561cc73b 121
+internal/robot/wecom/bot.go
+  s_d62de9e0849b13::t_d1af953e080227 5,10,15-17,20-25,29
+  s_d62de9e0849b13::t_b6516c020ecdda 78-84,87,90-91
+  s_d62de9e0849b13::t_d5f8792ac5d597 44-49
+  s_d62de9e0849b13::t_f6dfc88840df4a 102-170,172,179
+  s_d62de9e0849b13::t_88c7bf7de25f5b 92
+internal/provider/pool.go
+  s_d62de9e0849b13::t_ba9d7e0ef5a9d0 1-63
+.env.example
+  s_d62de9e0849b13::t_62d1256df5541d 12-19
+internal/command/router.go
+  s_d62de9e0849b13::t_6b5c2ffb2dd50d 56-57,61,64,67,69
+  s_d62de9e0849b13::t_c42a228a1f1125 1-55,58-60,62-63,65-66,68,70-92,95-97
+  s_d62de9e0849b13::t_d2cd281d1952f5 93-94
+internal/context/compactor.go
+  s_d62de9e0849b13::t_60dd5442877a2f 1-98
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "19363dee3da6808804a5169d45819ad65c069564",
+  "prompts": {},
+  "sessions": {
+    "s_5f954d39bb5dd0": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "bc4dd8c9-254b-4d66-9db3-20e201b5bed6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Zach <cszmzh@gmail.com>"
+    },
+    "s_74bbee1e5223fd": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "54e7b96b-a211-4f71-bc1a-8e9fd5e77b41",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Zach <cszmzh@gmail.com>"
+    },
+    "s_d62de9e0849b13": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "3ead28b9-642a-4d4f-a030-cf32b1de71b6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Zach <cszmzh@gmail.com>"
+    }
+  }
+}
