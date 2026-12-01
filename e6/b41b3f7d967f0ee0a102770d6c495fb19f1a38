@@ -1,0 +1,63 @@
+internal/schema/errcode.go
+  s_9e13910286e6f2::t_c4c7320d9f38c4 19
+internal/command/builtin.go
+  s_9e13910286e6f2::t_464e199ca12469 30-32
+  s_9e13910286e6f2::t_8a953dfdeca42d 8
+  s_9e13910286e6f2::t_ea6fc62990f770 14,16,21-22
+  s_9e13910286e6f2::t_a3faa32a7022c7 94-116
+internal/tools/registry_test.go
+  s_9e13910286e6f2::t_d4ace8a85ab912 14-17
+  s_9e13910286e6f2::t_c4395380971765 1-13,18-55
+internal/tools/registry.go
+  s_9e13910286e6f2::t_951766c1f806ba 23-25,30-31
+  s_9e13910286e6f2::t_fb930b316991e3 51-55
+  s_9e13910286e6f2::t_d153c1798e04b3 41-42
+  s_9e13910286e6f2::t_4f5eac03b1148a 86-99,102
+  s_9e13910286e6f2::t_97ea251790eadf 32
+internal/command/router_test.go
+  s_9e13910286e6f2::t_bfc7ecb6b449cb 18-21
+  s_9e13910286e6f2::t_0c83bf8a3cb351 38-79
+  s_9e13910286e6f2::t_ccd01567dc91b7 4,7,9
+internal/approval/manager_test.go
+  s_9e13910286e6f2::t_3ad9286438c279 1-152
+internal/robot/feishu/bot.go
+  s_9e13910286e6f2::t_b998baa006d78c 7
+  s_9e13910286e6f2::t_7b8ed533a9aa4b 94-97,99
+  s_9e13910286e6f2::t_25406c311d01e2 155-166
+internal/approval/policy_test.go
+  s_9e13910286e6f2::t_6823be9bb03a96 1-37
+internal/robot/wecom/bot.go
+  s_9e13910286e6f2::t_912754886c001b 187-188,190
+  s_9e13910286e6f2::t_bec62bc184d8b6 10
+  s_9e13910286e6f2::t_39e7f156206b3c 231-262
+  s_9e13910286e6f2::t_54ac9b116120d4 19-21
+  s_9e13910286e6f2::t_c929b483519c9a 157-160,163
+cmd/claw/main.go
+  s_9e13910286e6f2::t_52bd3e454a73ce 45-47,49
+  s_9e13910286e6f2::t_3eaf9e6df7d8c0 14
+  s_9e13910286e6f2::t_a2235b590b5d15 97
+internal/approval/policy.go
+  s_9e13910286e6f2::t_4b466158f0ffc2 1-34
+internal/approval/middleware.go
+  s_9e13910286e6f2::t_2d68ba4d240653 1-22
+internal/context/recovery.go
+  s_9e13910286e6f2::t_99dd91d96e5892 40-41
+internal/approval/manager.go
+  s_9e13910286e6f2::t_9116eb4b3f0df5 1-150
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e6b41b3f7d967f0ee0a102770d6c495fb19f1a38",
+  "prompts": {},
+  "sessions": {
+    "s_9e13910286e6f2": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "f4fed283-e733-422d-9df6-38ff07ec651e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Zach <cszmzh@gmail.com>"
+    }
+  }
+}
