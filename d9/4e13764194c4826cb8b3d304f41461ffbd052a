@@ -1,0 +1,52 @@
+internal/engine/loop.go
+  s_73246136f9e975::t_64d504550a384d 23-24,32
+  s_73246136f9e975::t_4bd862b5356737 179-184
+internal/tools/bash.go
+  s_73246136f9e975::t_af8f90d4a1cc09 47
+  s_73246136f9e975::t_21437cb9061e32 70,74-84
+internal/tools/errors_test.go
+  s_73246136f9e975::t_c531b5edbcb3e6 1-103
+internal/tools/edit_file.go
+  s_73246136f9e975::t_ab69d346f7748a 168
+  s_73246136f9e975::t_c5cc79663bad49 142
+  s_73246136f9e975::t_89c8c6c360789f 153
+  s_73246136f9e975::t_5c511e399404c3 94
+  s_73246136f9e975::t_da20bd0f40c609 124,127
+  s_73246136f9e975::t_03b4b265fb175d 61
+internal/schema/message.go
+  s_73246136f9e975::t_9e5a897b0a09a1 45-46
+internal/tools/read_file.go
+  s_73246136f9e975::t_0ef0e19d57a3f2 52
+  s_73246136f9e975::t_4faf56fcd76b16 64,70
+internal/tools/mcp.go
+  s_73246136f9e975::t_7772af17e0c688 83,89
+internal/context/recovery.go
+  s_73246136f9e975::t_ae6857e27e2056 1-45
+internal/context/recovery_test.go
+  s_73246136f9e975::t_ec88a2c9ad0fb4 1-43
+internal/tools/errors.go
+  s_73246136f9e975::t_cf96651a7ac7f7 1-65
+internal/tools/registry.go
+  s_73246136f9e975::t_a8b5de1e31c9dd 65,70,78,80-81,86
+internal/tools/write_file.go
+  s_73246136f9e975::t_7db1a526b4c82c 61,66
+  s_73246136f9e975::t_ee5749454538c5 51
+internal/schema/errcode.go
+  s_73246136f9e975::t_aaf0adf42be6f9 1-19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d94e13764194c4826cb8b3d304f41461ffbd052a",
+  "prompts": {},
+  "sessions": {
+    "s_73246136f9e975": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "9acca0d2-1c0c-4d21-8e69-4bf31040b9a4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Zach <cszmzh@gmail.com>"
+    }
+  }
+}
