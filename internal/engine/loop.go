@@ -16,6 +16,12 @@ import (
 
 type llmKey struct{}
 type reporterKey struct{}
+type maxTurnsKey struct{}
+
+// WithMaxTurns 限制本次 Run 的最大轮数，超出时 Run 返回错误；n <= 0 或未设置时不限制
+func WithMaxTurns(ctx context.Context, n int) context.Context {
+	return context.WithValue(ctx, maxTurnsKey{}, n)
+}
 
 // AgentEngine 引擎。工作区跟随 Session，由调用方在创建会话时指定。
 // 模型与模式（慢思考 / 计划模式）跟随 Session 的 Settings，可在聊天中切换。
@@ -100,9 +106,15 @@ func (e *AgentEngine) Run(ctx context.Context, session *Session, prompt string, 
 
 	// 死循环探测器按 Run 创建：多个会话会并发执行 Run，共享实例会导致计数串扰与 map 并发写
 	injector := NewReminderInjector()
+	maxTurns, _ := ctx.Value(maxTurnsKey{}).(int)
 
 	// 1. 循环
 	for {
+		if maxTurns > 0 && turnCount >= maxTurns {
+			err := fmt.Errorf("超过最大轮数 %d，任务被强制终止", maxTurns)
+			rootSpan.SetError(err)
+			return err
+		}
 		turnCount += 1
 		log.Printf("====== [Turn %d] ======\n", turnCount)
 		// 循环体内不能用 defer 结束 Turn Span（会拖到 Run 返回才执行），每个出口都需显式 End

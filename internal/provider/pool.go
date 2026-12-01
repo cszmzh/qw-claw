@@ -48,6 +48,11 @@ func NewPoolFromEnv() (*Pool, error) {
 	return pool, nil
 }
 
+// NewPool 用现成的 Provider 构建只有一个模型的模型池
+func NewPool(model string, p LLMProvider) *Pool {
+	return &Pool{models: []string{model}, defaultModel: model, providers: map[string]LLMProvider{model: p}}
+}
+
 // Models 返回可切换的模型列表，默认模型在首位
 func (p *Pool) Models() []string {
 	return append([]string(nil), p.models...)

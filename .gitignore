@@ -22,6 +22,9 @@ mcp.json
 # 运行时 Trace（.claw/skills 需要提交，不能整体忽略 .claw/）
 .claw/traces/
 
+# 跑分产物
+/workspace/bench/
+
 # 测试与覆盖率
 *.out
 *.test
