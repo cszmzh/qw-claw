@@ -1,0 +1,40 @@
+internal/eval/benchmark.go
+  s_5852c7160f9c6d::t_97e803a7b46cbb 100-105
+  s_5852c7160f9c6d::t_1ed3a7a4b517b8 1-99,106-158
+internal/provider/pool.go
+  s_5852c7160f9c6d::t_6d3ccf4dc0da49 51-55
+cmd/bench/main.go
+  s_5852c7160f9c6d::t_7902dcc184507e 1-23,28-100
+  s_5852c7160f9c6d::t_fd8ac4b56c5b14 24-27
+internal/eval/benchmark_test.go
+  s_5852c7160f9c6d::t_7d3b54221b739e 1-93
+.gitignore
+  s_5852c7160f9c6d::t_d7082fa1cb6122 25-27
+internal/engine/loop.go
+  s_5852c7160f9c6d::t_0bca7bd760f236 114-116
+  s_5852c7160f9c6d::t_f4a529d5d9e10f 109,113,117
+  s_5852c7160f9c6d::t_512bb67c1de0cb 19-24
+internal/engine/loop_test.go
+  s_5852c7160f9c6d::t_2358596775e882 1-13,15-41
+  s_5852c7160f9c6d::t_7fe6bdc4721f4b 14
+README.md
+  s_5852c7160f9c6d::t_9a30f9444d50aa 39-47
+  s_5852c7160f9c6d::t_e0905e02bc09a6 14-17,20
+  s_5852c7160f9c6d::t_542ef6fa02ba6e 52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3e95bee42d4232a49fc7a413fb4fccd957deb5f6",
+  "prompts": {},
+  "sessions": {
+    "s_5852c7160f9c6d": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "fdd86989-2e65-4468-9957-184a34ac3bbd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Zach <cszmzh@gmail.com>"
+    }
+  }
+}
