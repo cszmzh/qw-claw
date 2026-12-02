@@ -138,6 +138,7 @@ func (p *ClaudeProvider) Generate(ctx context.Context, msgs []schema.Message, av
 		Role: schema.RoleAssistant,
 		Usage: &schema.Usage{
 			PromptTokens:     int(resp.Usage.InputTokens + resp.Usage.CacheReadInputTokens + resp.Usage.CacheCreationInputTokens),
+			CachedTokens:     int(resp.Usage.CacheReadInputTokens),
 			CompletionTokens: int(resp.Usage.OutputTokens),
 		},
 	}

@@ -25,18 +25,19 @@ func NewSkillLoader(workDir string) *SkillLoader {
 }
 
 func (s *SkillLoader) LoadAll() string {
-	// 从指定目录下的 .qw-claw/skills 解析 SKILL.md 文件
-	skillBaseDir := filepath.Join(s.workDir, ".qw-claw", "skills")
+	// 从指定目录下的 .claw/skills 解析 SKILL.md 文件
+	skillBaseDir := filepath.Join(s.workDir, ".claw", "skills")
 
 	if _, err := os.Stat(skillBaseDir); os.IsNotExist(err) {
 		return ""
 	}
 
 	var skillBuilder strings.Builder
-	skillBuilder.WriteString("\\n### 可用专业技能 (Agent Skills)\\n")
+	skillBuilder.WriteString("\n### 可用专业技能 (Agent Skills)\n")
 	skillBuilder.WriteString("以下是你拥有的标准化外挂技能，请在符合 description 描述的场景下严格遵循其正文指令：\n\n")
 
 	// 遍历查找 SKILL.md
+	found := 0
 	err := filepath.WalkDir(skillBaseDir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -53,12 +54,13 @@ func (s *SkillLoader) LoadAll() string {
 				skillBuilder.WriteString("**执行指南**:\n")
 				skillBuilder.WriteString(parsed.body)
 				skillBuilder.WriteString("\n\n---\n")
+				found++
 			}
 		}
 		return nil
 	})
 
-	if err != nil || skillBuilder.Len() < 100 {
+	if err != nil || found == 0 {
 		return ""
 	}
 	return skillBuilder.String()

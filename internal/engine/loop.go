@@ -116,7 +116,7 @@ func (e *AgentEngine) Run(ctx context.Context, session *Session, prompt string, 
 			return err
 		}
 		turnCount += 1
-		log.Printf("====== [Turn %d] ======\n", turnCount)
+		log.Printf("[Engine] 会话 %s 第 %d 轮\n", session.ID, turnCount)
 		// 循环体内不能用 defer 结束 Turn Span（会拖到 Run 返回才执行），每个出口都需显式 End
 		turnCtx, turnSpan := observability.StartSpan(ctx, fmt.Sprintf("Turn-%d", turnCount))
 
@@ -156,7 +156,7 @@ func (e *AgentEngine) Run(ctx context.Context, session *Session, prompt string, 
 
 			// 追加思考结果到上下文，并以 user 指令收尾，避免模型把思考结果当成已完成的回答
 			if thinkResponse.Content != "" {
-				fmt.Printf("[思考结果] %s\n", thinkResponse.Content)
+				log.Printf("[Engine] 会话 %s 思考结果: %s\n", session.ID, observability.Truncate(thinkResponse.Content, 200))
 				// 将思考过程持久化到 Session 中
 				session.Append(*thinkResponse)
 				// 把它追加到当前这一轮的临时上下文中，供 Action 阶段使用
@@ -192,7 +192,10 @@ func (e *AgentEngine) Run(ctx context.Context, session *Session, prompt string, 
 		session.Append(*responseMsg)
 		contextHistory = append(contextHistory, *responseMsg)
 
-		// 打印模型回复
+		// 模型回复可能很长，日志只保留开头一段；完整内容仍发给 Reporter
+		if responseMsg.Content != "" {
+			log.Printf("[Engine] 会话 %s 回复: %s\n", session.ID, observability.Truncate(responseMsg.Content, 200))
+		}
 		if responseMsg.Content != "" && reporter != nil {
 			reporter.OnMessage(ctx, responseMsg.Content)
 		}
@@ -210,7 +213,7 @@ func (e *AgentEngine) Run(ctx context.Context, session *Session, prompt string, 
 		observationMsgs, toolResults := e.execTools(turnCtx, e.registry, responseMsg.ToolCalls, reporter, "")
 		log.Println("[Engine] 所有并发工具执行完毕，开始聚合观察结果 (Observation)...")
 
-		// 进入下一轮前做死循环探测，提醒紧跟工具结果，同时写入 Session 与本次 Run 的上下文
+		// 【核心思路】进入下一轮前做死循环探测，提醒紧跟工具结果，同时写入 Session 与本次 Run 的上下文
 		if reminder := injector.CheckAndInject(responseMsg.ToolCalls, toolResults); reminder != nil {
 			observationMsgs = append(observationMsgs, *reminder)
 		}
@@ -228,6 +231,7 @@ func (e *AgentEngine) Run(ctx context.Context, session *Session, prompt string, 
 // 编译时类型检查：确保引擎能被 spawn_subagent 工具拉起
 var _ tools.AgentRunner = (*AgentEngine)(nil)
 
+// 【核心思路】子智能体容易不调用工具、直接编造结论，System Prompt 必须强制它先搜索再汇报
 const subagentSystemPrompt = `你是一个专门负责深度探索的探路者 (Explorer Subagent)。
 你的任务是根据主架构师的指令，在当前工作区内仔细阅读代码、查阅日志，搜集足够的信息。
 
@@ -262,6 +266,7 @@ func (e *AgentEngine) RunSub(ctx context.Context, taskPrompt string, registry to
 	}
 
 	injector := NewReminderInjector()
+	// 【核心思路】子智能体只能使用调用方传入的受限工具表，碰不到主注册表里的写入工具
 	availableTools := registry.GetAvailableTools()
 
 	for turn := 1; turn <= maxSubTurns; turn++ {
@@ -283,14 +288,18 @@ func (e *AgentEngine) RunSub(ctx context.Context, taskPrompt string, registry to
 		actSpan.SetAttr("tool_call_count", len(responseMsg.ToolCalls))
 		actSpan.End()
 		contextHistory = append(contextHistory, *responseMsg)
+		if responseMsg.Content != "" {
+			log.Printf("[Engine] 子智能体回复: %s\n", observability.Truncate(responseMsg.Content, 200))
+		}
 
-		// 不再调用工具，说明子智能体已完成汇报
+		// 【核心思路】子智能体一旦不再调用工具，就把这段纯文本作为最终汇报返回
 		if len(responseMsg.ToolCalls) == 0 {
 			turnSpan.End()
 			return responseMsg.Content, nil
 		}
 
 		observationMsgs, toolResults := e.execTools(turnCtx, registry, responseMsg.ToolCalls, reporter, "[Subagent] ")
+		// 【核心思路】子循环同样在进入下一轮前做死循环探测，避免受限工具连续失败后空转
 		if reminder := injector.CheckAndInject(responseMsg.ToolCalls, toolResults); reminder != nil {
 			observationMsgs = append(observationMsgs, *reminder)
 		}
@@ -302,7 +311,7 @@ func (e *AgentEngine) RunSub(ctx context.Context, taskPrompt string, registry to
 }
 
 // execTools 并发执行一批工具调用，返回按调用顺序排列的观察消息与原始结果。
-// namePrefix 仅用于 Reporter 展示，区分主干与子智能体的工具调用
+// 【核心思路】namePrefix 只出现在 Reporter 上，让用户看到子智能体正在调用哪个工具
 func (e *AgentEngine) execTools(ctx context.Context, registry tools.Registry, calls []schema.ToolCall, reporter Reporter, namePrefix string) ([]schema.Message, []schema.ToolResult) {
 	// 先不考虑同时写一个文件
 	// 【并行 1】预分配一个固定长度的切片，用于安全地存放各个并发工具的执行结果（Observation）
@@ -330,21 +339,15 @@ func (e *AgentEngine) execTools(ctx context.Context, registry tools.Registry, ca
 			// 调用底层 Registry 执行工具
 			result := registry.Execute(ctx, call)
 
+			if reporter != nil {
+				// 先把截断后的原始输出交给 Reporter，救援指南只进入模型上下文
+				reporter.OnToolResult(ctx, namePrefix+call.Name, observability.Truncate(result.Output, 200), result.IsError)
+			}
+
 			// 拦截工具错误，注入恢复建议后再进入上下文
 			if result.IsError {
 				result.Output = e.recovery.Inject(result.ErrorCode, result.Output)
 				log.Printf("[Recovery] %s%s -> %s\n", namePrefix, call.Name, result.ErrorCode)
-			}
-
-			if reporter != nil {
-				// 为了防止大文件读取导致消息过长被截断，我们仅汇报工具执行状态
-				// 注意：传递给模型的 observationMsgs 依然是完整数据，只是人看到的 Reporter 是缩略版
-				displayOutput := result.Output
-				if len(displayOutput) > 200 {
-					displayOutput = displayOutput[:200] + "... (已截断)"
-				}
-				// 汇报工具物理执行的结果
-				reporter.OnToolResult(ctx, namePrefix+call.Name, displayOutput, result.IsError)
 			}
 
 			// 【线程安全】由于每个 Goroutine 操作的是预分配切片的不同索引，这里不需要加锁 (Mutex)

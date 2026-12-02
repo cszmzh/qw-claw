@@ -50,7 +50,7 @@ func (c *Compactor) Compact(msgs []schema.Message) []schema.Message {
 
 		isInWorkingMemory := i >= protectStartIndex
 
-		// 【核心驾驭逻辑】: 双重降级防线
+		// 【核心思路】双重降级防线：远期历史整段替换，近期保护区超长则首尾截断
 		if msg.Role == schema.RoleUser && msg.ToolCallID != "" {
 			// 对于工具的返回结果 (Observation/ToolResult)
 			if !isInWorkingMemory {
@@ -80,7 +80,7 @@ func (c *Compactor) Compact(msgs []schema.Message) []schema.Message {
 	}
 
 	newLength := c.estimateLength(compacted)
-	log.Printf("[Compactor] ✅ 压缩完成。上下文长度从 %d 降至 %d 字符。\n", currentLength, newLength)
+	log.Printf("[Compactor] ✅ 压缩完成。上下文长度从 %d 降至 %d 字节。\n", currentLength, newLength)
 
 	return compacted
 }

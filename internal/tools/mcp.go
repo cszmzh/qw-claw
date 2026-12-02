@@ -130,7 +130,7 @@ func ConnectMCPServer(ctx context.Context, name string, cfg MCPServerConfig) ([]
 		transport.HTTPClient = &http.Client{Transport: &headerTransport{headers: cfg.Headers}}
 	}
 
-	client := mcp.NewClient(&mcp.Implementation{Name: "qw-claw", Version: "1.0.0"}, nil)
+	client := mcp.NewClient(&mcp.Implementation{Name: "雪茄", Version: "1.0.0"}, nil)
 	session, err := client.Connect(ctx, transport, nil)
 	if err != nil {
 		return nil, nil, fmt.Errorf("连接失败: %w", err)

@@ -94,8 +94,8 @@ func (b *builtins) newSession(sessionID, workDir, _ string) Reply {
 
 func (b *builtins) cost(sessionID, workDir, _ string) Reply {
 	bill := b.sessions.GetOrCreate(sessionID, workDir).Bill()
-	return Reply{Title: "会话账单", Text: fmt.Sprintf("输入 Token：%d\n输出 Token：%d\n累计花费：¥%.6f",
-		bill.PromptTokens, bill.CompletionTokens, bill.CostCNY)}
+	return Reply{Title: "会话账单", Text: fmt.Sprintf("输入 Token：%d（缓存 %d）\n输出 Token：%d\n累计花费：¥%.6f",
+		bill.PromptTokens, bill.CachedTokens, bill.CompletionTokens, bill.CostCNY)}
 }
 
 func (b *builtins) approve(sessionID, _, args string) Reply {

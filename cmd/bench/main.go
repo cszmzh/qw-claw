@@ -23,7 +23,7 @@ var testcases = []eval.TestCase{
 	{
 		ID:             "test_001_edit",
 		Name:           "测试模糊替换工具的准确性",
-		SetupScript:    `echo '{"name": "qw-claw", "version": "v1.0.0"}' > config.json`,
+		SetupScript:    `echo '{"name": "雪茄", "version": "v1.0.0"}' > config.json`,
 		TaskPrompt:     `当前目录下有一个 config.json。请你使用 edit_file 工具，将其中的 version 从 v1.0.0 改为 v2.0.0。不要做其他多余操作。`,
 		ValidateScript: `grep '"version": "v2.0.0"' config.json`,
 		MaxTurns:       5,
@@ -76,7 +76,7 @@ func main() {
 		mode = engine.ModeFast.Info()
 	}
 
-	// 跑分无人值守，不挂审批 Middleware；也不挂 MCP 与子智能体，只考核四大原语
+	// 跑分无人值守，不挂 Middleware；也不挂 MCP 与子智能体，只考核四大原语
 	registry := tools.NewRegistry()
 	registry.Register(tools.NewReadFileTool())
 	registry.Register(tools.NewWriteFileTool())

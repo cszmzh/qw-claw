@@ -1,0 +1,40 @@
+{
+  "name": "Agent.Run",
+  "start_time": "2026-12-03T01:28:07.472666738+08:00",
+  "end_time": "2026-12-03T01:28:15.594696943+08:00",
+  "duration_ms": 8122,
+  "attributes": {
+    "mode": "fast",
+    "model": "hy4-flash",
+    "session_id": "wecom:T26410049A",
+    "turn_count": 1,
+    "workdir": "/data/home/zachzmzhang/coding/tencent/dev-repo/github-cszmzh/qw-claw/workspace"
+  },
+  "children": [
+    {
+      "name": "Turn-1",
+      "start_time": "2026-12-03T01:28:07.472779366+08:00",
+      "end_time": "2026-12-03T01:28:15.594694673+08:00",
+      "duration_ms": 8121,
+      "attributes": {
+        "context_message_count": 2
+      },
+      "children": [
+        {
+          "name": "LLM.Action",
+          "start_time": "2026-12-03T01:28:07.472787485+08:00",
+          "end_time": "2026-12-03T01:28:15.090363035+08:00",
+          "duration_ms": 7617,
+          "attributes": {
+            "completion_tokens": 695,
+            "cost_cny": 0.003816,
+            "latency_ms": 7617,
+            "model": "hy4-flash",
+            "prompt_tokens": 1036,
+            "tool_call_count": 0
+          }
+        }
+      ]
+    }
+  ]
+}

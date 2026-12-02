@@ -71,10 +71,11 @@ func (s *Session) UpdateSettings(fn func(*Settings)) {
 }
 
 // RecordUsage 累加一次模型调用的消耗，返回累计后的账单
-func (s *Session) RecordUsage(promptTokens, completionTokens int, costCNY float64) observability.Bill {
+func (s *Session) RecordUsage(promptTokens, cachedTokens, completionTokens int, costCNY float64) observability.Bill {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.bill.PromptTokens += promptTokens
+	s.bill.CachedTokens += cachedTokens
 	s.bill.CompletionTokens += completionTokens
 	s.bill.CostCNY += costCNY
 	return s.bill

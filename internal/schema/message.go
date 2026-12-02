@@ -27,7 +27,9 @@ type Message struct {
 
 // Usage 记录单次大模型 API 调用的 Token 消耗
 type Usage struct {
-	PromptTokens     int `json:"prompt_tokens"`     // 输入的 Token 数量
+	PromptTokens int `json:"prompt_tokens"` // 输入 Token，含命中缓存的部分
+	// CachedTokens 是 PromptTokens 中命中缓存的数量。接口未返回该字段时为 0
+	CachedTokens     int `json:"cached_tokens,omitempty"`
 	CompletionTokens int `json:"completion_tokens"` // 产生的 Token 数量
 }
 

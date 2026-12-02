@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"sync"
 
 	"github.com/cszmzh/qw-claw/internal/approval"
 	"github.com/cszmzh/qw-claw/internal/command"
@@ -18,6 +19,12 @@ const maxCardButtons = 6
 
 // 卡片副标题过长会被截断显示，审批卡片中的工具参数只展示前若干字
 const maxCardArgsRunes = 120
+
+// 聊天里的失败原因再短一些，避免把整段 stderr 刷进会话
+const maxChatErrorRunes = 80
+
+// 入站消息写日志时只保留开头，避免整段用户原文落盘
+const maxLogRunes = 80
 
 // WecomBot 封装企业微信机器人的配置与核心业务流
 type WecomBot struct {
@@ -77,7 +84,7 @@ func (b *WecomBot) Start() {
 		}
 
 		content := msg.Text.Content
-		log.Printf("[Wecom] 收到消息 (from=%s, chat=%s): %s\n", msg.From.UserID, msg.ChatID, content)
+		log.Printf("[Wecom] 收到消息 (from=%s, chat=%s): %s\n", msg.From.UserID, msg.ChatID, truncateRunes(content, maxLogRunes))
 
 		// 聊天指令在本地即时处理，不进入 Agent 循环
 		sessionID := sessionKey(msg.ChatID, msg.From.UserID)
@@ -136,21 +143,61 @@ func (b *WecomBot) replyCommand(frame *aibot.WsFrame, reply command.Reply) {
 	}
 }
 
+// parseCardClick 取出按钮 key 与 task_id。
+// 长连接回调把它们放在 event.template_card_event 里；SDK 的 TemplateCardEventData 只认顶层 event_key，读出来是空的。
+func parseCardClick(raw json.RawMessage) (key, taskID string, err error) {
+	var event struct {
+		EventKey    string `json:"event_key"`
+		EventKeyAlt string `json:"eventkey"`
+		TaskID      string `json:"task_id"`
+		Nested      *struct {
+			EventKey    string `json:"event_key"`
+			EventKeyAlt string `json:"eventkey"`
+			TaskID      string `json:"task_id"`
+		} `json:"template_card_event"`
+	}
+	if err = json.Unmarshal(raw, &event); err != nil {
+		return "", "", err
+	}
+	key = firstNonEmpty(event.EventKey, event.EventKeyAlt)
+	taskID = event.TaskID
+	if event.Nested != nil {
+		if nestedKey := firstNonEmpty(event.Nested.EventKey, event.Nested.EventKeyAlt); nestedKey != "" {
+			key = nestedKey
+		}
+		if event.Nested.TaskID != "" {
+			taskID = event.Nested.TaskID
+		}
+	}
+	return key, taskID, nil
+}
+
+func firstNonEmpty(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
+
 // handleCardEvent 执行按钮对应的指令，并将原卡片更新为执行结果（需在 5 秒内响应）
 func (b *WecomBot) handleCardEvent(frame *aibot.WsFrame) {
 	var msg aibot.EventMessage
-	var event aibot.TemplateCardEventData
 	if err := aibot.ParseMessageBody(frame, &msg); err != nil {
 		log.Printf("[Wecom] 解析卡片事件失败: %v\n", err)
 		return
 	}
-	if err := json.Unmarshal(msg.Event, &event); err != nil {
+	key, taskID, err := parseCardClick(msg.Event)
+	if err != nil {
 		log.Printf("[Wecom] 解析卡片事件失败: %v\n", err)
 		return
 	}
-	log.Printf("[Wecom] 卡片点击 (from=%s, chat=%s): %s\n", msg.From.UserID, msg.ChatID, event.EventKey)
+	log.Printf("[Wecom] 卡片点击 (from=%s, chat=%s): %s\n", msg.From.UserID, msg.ChatID, key)
+	if key == "" {
+		log.Printf("[Wecom] 卡片事件未带按钮 key: %s\n", truncateRunes(string(msg.Event), maxLogRunes))
+		return
+	}
 
-	reply, ok := b.commands.Dispatch(sessionKey(msg.ChatID, msg.From.UserID), b.workDir, event.EventKey)
+	reply, ok := b.commands.Dispatch(sessionKey(msg.ChatID, msg.From.UserID), b.workDir, key)
 	if !ok {
 		return
 	}
@@ -163,7 +210,7 @@ func (b *WecomBot) handleCardEvent(frame *aibot.WsFrame) {
 		MainTitle:    &aibot.TemplateCardMainTitle{Title: title},
 		SubTitleText: text,
 		CardAction:   &aibot.TemplateCardAction{Type: 0},
-		TaskID:       event.TaskID,
+		TaskID:       taskID,
 	}
 	if _, err := b.client.UpdateTemplateCard(frame, card, nil); err != nil {
 		log.Printf("[Wecom] 更新卡片失败，改为发送文本: %v\n", err)
@@ -189,43 +236,73 @@ func (b *WecomBot) handleAgentRun(frame *aibot.WsFrame, sessionID, prompt string
 	// 启动引擎
 	err := b.engine.Run(ctx, session, prompt, reporter)
 	if err != nil {
+		log.Printf("[Wecom] 会话 %s 运行失败: %v\n", sessionID, err)
 		reporter.sendMsg(fmt.Sprintf("❌ Agent 运行崩溃: %v", err))
+		return
 	}
+	reporter.flush()
 }
 
-// WecomReporter 将引擎的输出通过流式回复发给企业微信
+// WecomReporter 将引擎的输出通过流式回复发给企业微信。
+// 工具调用细节只写日志；聊天里先发第一句说明，结束后再发最终回复。
 type WecomReporter struct {
-	client *aibot.WSClient
-	frame  *aibot.WsFrame
+	mu       sync.Mutex
+	client   *aibot.WSClient
+	frame    *aibot.WsFrame
+	hasFirst bool
+	latest   string
 }
 
 // sendMsg 封装了调用企业微信流式回复发送文本的操作
-func (r *WecomReporter) sendMsg(text string) {
+func (r *WecomReporter) sendMsg(text string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
 	streamID := aibot.GenerateReqId("stream")
-	_, _ = r.client.ReplyStream(r.frame, streamID, text, true, nil, nil)
+	_, err := r.client.ReplyStream(r.frame, streamID, text, true, nil, nil)
+	if err != nil {
+		log.Printf("[Wecom] 发送消息失败: %v\n", err)
+	}
+	return err
 }
 
 func (r *WecomReporter) OnThinking(ctx context.Context) {
-	// 仅发一个轻量级提示，避免刷屏
-	r.sendMsg("🤔 模型正在慢思考 (Thinking)...")
+	r.sendMsg("🤔 正在慢思考…")
 }
 
 func (r *WecomReporter) OnToolCall(ctx context.Context, toolName string, args string) {
-	r.sendMsg(fmt.Sprintf("🛠️ **正在执行工具**：`%s`\n参数：`%s`", toolName, args))
+	log.Printf("[Wecom] 调用 %s 参数：%s\n", toolName, truncateRunes(args, maxCardArgsRunes))
 }
 
 func (r *WecomReporter) OnToolResult(ctx context.Context, toolName string, result string, isError bool) {
 	if isError {
-		r.sendMsg(fmt.Sprintf("⚠️ **执行报错** (%s)：\n%s", toolName, result))
-	} else {
-		// 成功时仅汇报成功，不刷全量日志
-		r.sendMsg(fmt.Sprintf("✅ **执行成功** (%s)", toolName))
+		log.Printf("[Wecom] %s 执行失败：%s\n", toolName, truncateRunes(result, maxChatErrorRunes))
+		return
 	}
+	log.Printf("[Wecom] %s 执行成功\n", toolName)
 }
 
 func (r *WecomReporter) OnMessage(ctx context.Context, content string) {
-	// 将模型最终的纯文本回答发给用户
-	r.sendMsg(content)
+	r.mu.Lock()
+	if !r.hasFirst {
+		r.hasFirst = true
+		r.mu.Unlock()
+		r.sendMsg(content)
+		return
+	}
+	r.latest = content
+	r.mu.Unlock()
+}
+
+// flush 在 Run 成功结束后发送最后一条模型回复。中途的进度说明不进会话。
+func (r *WecomReporter) flush() {
+	r.mu.Lock()
+	latest := r.latest
+	r.latest = ""
+	r.mu.Unlock()
+	if latest != "" {
+		r.sendMsg(latest)
+	}
 }
 
 // PromptApproval 回复带「批准 / 拒绝」按钮的卡片，按钮 key 即审批指令，点击后由 handleCardEvent 处理
@@ -242,7 +319,7 @@ func (r *WecomReporter) PromptApproval(ctx context.Context, req approval.Request
 	}
 	if _, err := r.client.ReplyTemplateCard(r.frame, card, nil); err != nil {
 		log.Printf("[Wecom] 发送审批卡片失败，改为发送文本: %v\n", err)
-		r.sendMsg(fmt.Sprintf("⚠️ **高危操作审批请求**\n- 工具：%s\n- 参数：%s\n\n任务 ID：%s\n👉 请回复 \"/approve %s\" 放行，或 \"/reject %s\" 拒绝",
+		return r.sendMsg(fmt.Sprintf("⚠️ **高危操作审批请求**\n- 工具：%s\n- 参数：%s\n\n任务 ID：%s\n👉 请回复 \"/approve %s\" 放行，或 \"/reject %s\" 拒绝",
 			req.ToolName, req.Args, req.ID, req.ID, req.ID))
 	}
 	return nil

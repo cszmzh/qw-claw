@@ -3,7 +3,10 @@ package provider
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"strings"
+
 	"github.com/cszmzh/qw-claw/internal/schema"
 	"github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/option"
@@ -124,7 +127,7 @@ func (p *OpenAIProvider) Generate(ctx context.Context, msgs []schema.Message, av
 
 	resp, err := p.client.Chat.Completions.New(ctx, params)
 	if err != nil {
-		return nil, fmt.Errorf("API 请求失败: %w", err)
+		return nil, fmt.Errorf("API 请求失败: %w", withResponseBody(err))
 	}
 	if len(resp.Choices) == 0 {
 		return nil, fmt.Errorf("API 返回了空的 Choices")
@@ -141,6 +144,7 @@ func (p *OpenAIProvider) Generate(ctx context.Context, msgs []schema.Message, av
 	if resp.Usage.TotalTokens > 0 {
 		resultMsg.Usage = &schema.Usage{
 			PromptTokens:     int(resp.Usage.PromptTokens),
+			CachedTokens:     int(resp.Usage.PromptTokensDetails.CachedTokens),
 			CompletionTokens: int(resp.Usage.CompletionTokens),
 		}
 	}
@@ -156,4 +160,24 @@ func (p *OpenAIProvider) Generate(ctx context.Context, msgs []schema.Message, av
 	}
 
 	return resultMsg, nil
+}
+
+// withResponseBody 把网关返回的错误正文附到错误上。SDK 的 Error() 只保留状态码。
+func withResponseBody(err error) error {
+	var apiErr *openai.Error
+	if !errors.As(err, &apiErr) {
+		return err
+	}
+	body := strings.TrimSpace(apiErr.RawJSON())
+	if body == "" {
+		body = strings.TrimSpace(string(apiErr.DumpResponse(true)))
+	}
+	if body == "" {
+		return err
+	}
+	const maxRunes = 2000
+	if r := []rune(body); len(r) > maxRunes {
+		body = string(r[:maxRunes]) + "..."
+	}
+	return fmt.Errorf("%w\n响应体: %s", err, body)
 }
