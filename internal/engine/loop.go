@@ -16,6 +16,7 @@ import (
 
 type llmKey struct{}
 type reporterKey struct{}
+type modelNameKey struct{}
 type maxTurnsKey struct{}
 
 // WithMaxTurns 限制本次 Run 的最大轮数，超出时 Run 返回错误；n <= 0 或未设置时不限制
@@ -28,7 +29,7 @@ func WithMaxTurns(ctx context.Context, n int) context.Context {
 type AgentEngine struct {
 	providers *provider.Pool
 	registry  tools.Registry
-	// 上下文压缩器，请求模型前对上下文做双重降级压缩
+	// 上下文压缩器。接近提示词预算时摘要更早的历史，并截断超长工具结果
 	compactor *ctxpkg.Compactor
 	// 工具出错时按错误码注入恢复建议
 	recovery *ctxpkg.RecoveryManager
@@ -38,7 +39,7 @@ func NewAgentEngine(pool *provider.Pool, r tools.Registry) *AgentEngine {
 	return &AgentEngine{
 		providers: pool,
 		registry:  r,
-		compactor: ctxpkg.NewCompactor(3000, 6), // 测试时将阈值调低至 3000，保护区设为 6
+		compactor: ctxpkg.NewCompactor(),
 		recovery:  ctxpkg.NewRecoveryManager(),
 	}
 }
@@ -66,6 +67,7 @@ func (e *AgentEngine) Run(ctx context.Context, session *Session, prompt string, 
 	// spawn_subagent 经由 Registry 回调 RunSub 时，从 ctx 取回本次 Run 的模型与 Reporter
 	ctx = context.WithValue(ctx, llmKey{}, llm)
 	ctx = context.WithValue(ctx, reporterKey{}, reporter)
+	ctx = context.WithValue(ctx, modelNameKey{}, settings.Model)
 
 	// 根 Span 覆盖本次 Run 的完整生命周期，无论成功失败都在退出时导出 Trace
 	turnCount := 0
@@ -98,11 +100,9 @@ func (e *AgentEngine) Run(ctx context.Context, session *Session, prompt string, 
 	// 根据当前 Session 工作区，动态组装最新的 System Prompt（每次运行重建，不写入历史）
 	composer := ctxpkg.NewPromptComposer(session.WorkDir, mode.Plan)
 
-	// 2. 上下文组装 System Prompt + 截取最近的 6 条消息作为 Working Memory
-	// 在实际业务中，由于工具返回结果可能很长，短期工作记忆往往设为 6-10 条足以维系连贯对话
-	// 只在进入本轮时截断一次，本轮新增的消息在循环里原样追加，保证 tool_call 与工具结果成对
+	// 【核心思路】不再只取最近 6 条。上次摘要之后的历史整段带上，快满时由 Compact 再压成一条摘要。
 	contextHistory := []schema.Message{composer.Build()}
-	contextHistory = append(contextHistory, session.GetWorkingMemory(6)...)
+	contextHistory = append(contextHistory, session.History()...)
 
 	// 死循环探测器按 Run 创建：多个会话会并发执行 Run，共享实例会导致计数串扰与 map 并发写
 	injector := NewReminderInjector()
@@ -138,7 +138,15 @@ func (e *AgentEngine) Run(ctx context.Context, session *Session, prompt string, 
 			for _, t := range availableTools {
 				toolNames = append(toolNames, t.Name)
 			}
-			planReq := append(append([]schema.Message{}, e.compactor.Compact(contextHistory)...), schema.Message{
+			// 上下文压缩检测
+			fitted, err := e.compactor.Compact(turnCtx, llm, settings.Model, contextHistory, session.Replace)
+			if err != nil {
+				turnSpan.SetError(err)
+				turnSpan.End()
+				return err
+			}
+			contextHistory = fitted
+			planReq := append(append([]schema.Message{}, contextHistory...), schema.Message{
 				Role: schema.RoleUser,
 				Content: fmt.Sprintf("【规划阶段】本步骤暂不开放工具调用，但 %s 会在下一步提供给你。"+
 					"请只用中文简要列出接下来的执行计划（要用哪些工具、按什么顺序），不要输出最终答案，也不要输出任何工具调用语法。",
@@ -171,14 +179,18 @@ func (e *AgentEngine) Run(ctx context.Context, session *Session, prompt string, 
 		}
 
 		// ====== 第二阶段，带工具的请求 ======
-
-		// 向模型发起请求前，执行上下文双重降级压缩
-		// 压缩结果只用于本次请求，contextHistory 保留原文，避免截断后的内容在后续轮次被二次压缩
-		compactedContext := e.compactor.Compact(contextHistory)
-		turnSpan.SetAttr("context_message_count", len(compactedContext))
+		// 上下文压缩检测
+		fitted, err := e.compactor.Compact(turnCtx, llm, settings.Model, contextHistory, session.Replace)
+		if err != nil {
+			turnSpan.SetError(err)
+			turnSpan.End()
+			return err
+		}
+		contextHistory = fitted
+		turnSpan.SetAttr("context_message_count", len(contextHistory))
 
 		actCtx, actSpan := observability.StartSpan(turnCtx, "LLM.Action")
-		responseMsg, err := llm.Generate(actCtx, compactedContext, availableTools)
+		responseMsg, err := llm.Generate(actCtx, contextHistory, availableTools)
 		if err != nil {
 			actSpan.End()
 			turnSpan.SetError(err)
@@ -218,7 +230,7 @@ func (e *AgentEngine) Run(ctx context.Context, session *Session, prompt string, 
 			observationMsgs = append(observationMsgs, *reminder)
 		}
 
-		// 【并行 5】将所有的工具执行结果（Observation）持久化到 Session 中，开启下一轮的复盘与推理
+		// 将所有的工具执行结果（Observation）持久化到 Session 中，开启下一轮的复盘与推理
 		session.Append(observationMsgs...)
 		contextHistory = append(contextHistory, observationMsgs...)
 		turnSpan.End()
@@ -274,11 +286,20 @@ func (e *AgentEngine) RunSub(ctx context.Context, taskPrompt string, registry to
 		// ctx 中的父 Span 是 spawn_subagent 的 Tool.Execute，子智能体链路自然挂在其下
 		turnCtx, turnSpan := observability.StartSpan(ctx, fmt.Sprintf("Subagent.Turn-%d", turn))
 
-		// 子任务要求快速响应，不做慢思考，直接预测行动
-		compactedContext := e.compactor.Compact(contextHistory)
-		turnSpan.SetAttr("context_message_count", len(compactedContext))
+		model, _ := ctx.Value(modelNameKey{}).(string)
+		if model == "" {
+			model = e.providers.Default()
+		}
+		fitted, err := e.compactor.Compact(turnCtx, llm, model, contextHistory, nil)
+		if err != nil {
+			turnSpan.SetError(err)
+			turnSpan.End()
+			return "", err
+		}
+		contextHistory = fitted
+		turnSpan.SetAttr("context_message_count", len(contextHistory))
 		actCtx, actSpan := observability.StartSpan(turnCtx, "LLM.Action")
-		responseMsg, err := llm.Generate(actCtx, compactedContext, availableTools)
+		responseMsg, err := llm.Generate(actCtx, contextHistory, availableTools)
 		if err != nil {
 			actSpan.End()
 			turnSpan.SetError(err)

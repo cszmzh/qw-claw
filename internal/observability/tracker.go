@@ -9,26 +9,14 @@ import (
 	"github.com/cszmzh/qw-claw/internal/schema"
 )
 
-// ModelPrice 单价，单位：元 / 百万 Token
-type ModelPrice struct {
-	CacheInputPrice float64 // 输入里命中缓存的部分
-	InputPrice      float64 // 未命中缓存的输入
-	OutputPrice     float64 // 输出
-}
-
-// PricingModel 各模型单价。未登记的模型只统计 Token，花费记为 0
-var PricingModel = map[string]ModelPrice{
-	"hy4-flash": {CacheInputPrice: 0.02, InputPrice: 0.5, OutputPrice: 2},
-	"hy4":       {CacheInputPrice: 0.3, InputPrice: 6, OutputPrice: 18},
-}
-
-// Cost 按 PricingModel 计算一次调用的花费（元）。
-// cachedTokens 是 promptTokens 中命中缓存的数量；接口没返回时为 0，整段输入按 InputPrice 计
+// Cost 按模型参数里的单价计算一次调用的花费（元）。
+// cachedTokens 是 promptTokens 中命中缓存的数量；接口没返回时为 0，整段输入按输入单价计
 func Cost(model string, promptTokens, cachedTokens, completionTokens int) float64 {
-	price, ok := PricingModel[model]
+	spec, ok := provider.Models[model]
 	if !ok {
 		return 0
 	}
+	price := spec.Price
 	if cachedTokens < 0 {
 		cachedTokens = 0
 	}
@@ -36,9 +24,9 @@ func Cost(model string, promptTokens, cachedTokens, completionTokens int) float6
 		cachedTokens = promptTokens
 	}
 	freshTokens := promptTokens - cachedTokens
-	return (float64(cachedTokens)*price.CacheInputPrice +
-		float64(freshTokens)*price.InputPrice +
-		float64(completionTokens)*price.OutputPrice) / 1_000_000
+	return (float64(cachedTokens)*price.CacheInput +
+		float64(freshTokens)*price.Input +
+		float64(completionTokens)*price.Output) / 1_000_000
 }
 
 // Bill 会话累计账单

@@ -1,98 +1,263 @@
 package context
 
 import (
+	"context"
 	"fmt"
-	"github.com/cszmzh/qw-claw/internal/schema"
 	"log"
+	"strings"
+
+	"github.com/cszmzh/qw-claw/internal/provider"
+	"github.com/cszmzh/qw-claw/internal/schema"
 )
 
-// Compactor 负责监控和压缩上下文内存，防止模型 OOM
-type Compactor struct {
-	MaxChars       int // 触发压缩的最大字符数阈值，例如上下文窗口大小
-	RetainLastMsgs int // Working Memory 保护区：最近的 N 条消息
+const (
+	triggerPercent      = 85    // 提示词预算用到这个比例时开始摘要
+	keepRecentTokens    = 20000 // 摘要时原样保留的近期 token
+	maxToolResultTokens = 4000  // 单条工具结果上限，超出则按 rune 留首尾
+	charsPerToken       = 4     // 拉丁文本约 4 个字符 1 个 token；中日韩 1 字 1 token
+)
+
+const summaryInstruction = `请把以上对话压缩成一份中文历史摘要，供后续轮次继续任务。只写摘要本身，不要调用工具。摘要需要包含：目标、已经做出的决定、改过的文件、尚未完成的事项。没有的部分写「无」。`
+
+// HistoryWriter 在压缩改写了历史时写回会话。子智能体不传。
+type HistoryWriter func(msgs []schema.Message)
+
+// Compactor 在请求模型前裁剪上下文：截断超长工具结果，接近窗口时摘要更早的历史。
+type Compactor struct{}
+
+func NewCompactor() *Compactor {
+	return &Compactor{}
 }
 
-func NewCompactor(maxChars int, retainLastMsgs int) *Compactor {
-	return &Compactor{
-		MaxChars: maxChars, RetainLastMsgs: retainLastMsgs,
+// Compact 是压缩入口。未超过提示词预算的 85% 时只截断超长工具结果；超过则再打一次无工具请求生成摘要。
+// save 非空且历史被改写时，用去掉系统提示后的消息写回会话。
+func (c *Compactor) Compact(ctx context.Context, llm provider.LLMProvider, model string, msgs []schema.Message, save HistoryWriter) ([]schema.Message, error) {
+	// 【核心思路】工具结果保留首尾，防止最后一次工具结果超长撑满窗口。
+	clipped, changed := clipToolResults(msgs)
+	msgs = clipped
+	// 【核心思路】触发点用 Input 的 85%，给这次回复和新的工具结果留出余量，不占满整个 Context。
+	trigger := provider.PromptBudget(model) * triggerPercent / 100
+	if estimateMessages(msgs) < trigger {
+		if changed {
+			saveHistory(save, msgs)
+		}
+		return msgs, nil
 	}
+
+	// 【核心思路】近期原文原样保留，只摘要更早的历史；切点不能落在工具调用和结果中间，否则下次请求会 400。
+	system, head, tail := splitHistory(msgs, keepRecentTokens)
+	if len(head) == 0 {
+		if changed {
+			saveHistory(save, msgs)
+		}
+		return msgs, nil
+	}
+
+	before := estimateMessages(msgs)
+	log.Printf("[Compactor] ⚠️ 内存告警：当前上下文长度 (%d token) 超过阈值 (%d)，触发压缩清理...\n", before, trigger)
+	// 【核心思路】打码留不下早期决定，所以另打一轮无工具请求，让模型把旧历史写成摘要。
+	summary, err := summarize(ctx, llm, head)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]schema.Message, 0, len(system)+1+len(tail))
+	out = append(out, system...)
+	out = append(out, schema.Message{
+		Role:    schema.RoleUser,
+		Content: "【历史摘要】\n" + summary,
+	})
+	out = append(out, tail...)
+	// 【核心思路】摘要写回会话后，后续轮次只看见「摘要 + 近期原文」，不会把已压缩的历史再送一遍。
+	saveHistory(save, out)
+	log.Printf("[Compactor] ✅ 压缩完成。上下文长度从 %d 降至 %d token。\n", before, estimateMessages(out))
+	return out, nil
 }
 
-// 如果总长度超标，对远期历史区进行全量掩码 (Masking)，对短期保护区进行超长局部截断 (Truncation)。
+func summarize(ctx context.Context, llm provider.LLMProvider, head []schema.Message) (string, error) {
+	req := make([]schema.Message, 0, len(head)+2)
+	req = append(req, schema.Message{
+		Role:    schema.RoleSystem,
+		Content: "你负责压缩对话历史。只输出摘要，不要调用工具，不要继续执行任务。",
+	})
+	req = append(req, head...)
+	req = append(req, schema.Message{Role: schema.RoleUser, Content: summaryInstruction})
 
-func (c *Compactor) Compact(msgs []schema.Message) []schema.Message {
-	currentLength := c.estimateLength(msgs)
-
-	if currentLength < c.MaxChars {
-		return msgs
+	// 【核心思路】不传工具。否则模型会继续执行任务，而不是停下来写摘要。
+	resp, err := llm.Generate(ctx, req, nil)
+	if err != nil {
+		return "", fmt.Errorf("历史摘要失败: %w", err)
 	}
-
-	log.Printf("[Compactor] ⚠️ 内存告警：当前上下文长度 (%d 字节) 超过阈值 (%d)，触发压缩清理...\n", currentLength, c.MaxChars)
-
-	var compacted []schema.Message
-	msgCount := len(msgs)
-
-	// 计算受保护的 Working Memory 起始索引
-	protectStartIndex := msgCount - c.RetainLastMsgs
-	if protectStartIndex < 0 {
-		protectStartIndex = 0
+	if resp == nil || strings.TrimSpace(resp.Content) == "" {
+		return "", fmt.Errorf("历史摘要失败: 模型没有返回摘要")
 	}
+	return strings.TrimSpace(resp.Content), nil
+}
 
-	for i, msg := range msgs {
-		// 1. 系统提示词 (System Prompt) 绝对不能动，直接保留
+func saveHistory(save HistoryWriter, msgs []schema.Message) {
+	if save == nil {
+		return
+	}
+	out := make([]schema.Message, 0, len(msgs))
+	for _, msg := range msgs {
 		if msg.Role == schema.RoleSystem {
-			compacted = append(compacted, msg)
 			continue
 		}
-
-		// 拷贝一份新消息，因为在并发环境中直接修改原引用可能导致底层数据结构被污染
-		newMsg := msg
-
-		isInWorkingMemory := i >= protectStartIndex
-
-		// 【核心思路】双重降级防线：远期历史整段替换，近期保护区超长则首尾截断
-		if msg.Role == schema.RoleUser && msg.ToolCallID != "" {
-			// 对于工具的返回结果 (Observation/ToolResult)
-			if !isInWorkingMemory {
-				// 【第一道防线：远期历史】如果是早期对话，执行无情替换 (Full Masking)
-				if len(msg.Content) > 200 {
-					newMsg.Content = fmt.Sprintf("...[为了节省内存，早期的工具输出已被系统强制清理。原始长度: %d 字节]...", len(msg.Content))
-				}
-			} else {
-				// 【第二道防线：短期记忆】即使处于近期保护区，只要单条内容过大，也必须截断防 OOM (Head-Tail Truncation)
-				// 保留前 500 字符和后 500 字符，掐头去尾法，大模型通常只需要看开头报错和结尾总结
-				const maxKeep = 1000
-				if len(msg.Content) > maxKeep {
-					head := msg.Content[:500]
-					tail := msg.Content[len(msg.Content)-500:]
-					newMsg.Content = fmt.Sprintf("%s\n\n...[内容过长，中间 %d 字节已被系统截断]...\n\n%s", head, len(msg.Content)-maxKeep, tail)
-				}
-			}
-		} else if msg.Role == schema.RoleAssistant && msg.Content != "" {
-			// 对于大模型的冗长推理废话 Thinking Trace
-			if !isInWorkingMemory && len(msg.Content) > 200 {
-				newMsg.Content = "...[早期的推理思考过程已折叠]..."
-			}
-		}
-
-		// 注意：不要去动 msg.ToolCalls，这是模型行动的证据，是维系逻辑链的关键
-		compacted = append(compacted, newMsg)
+		out = append(out, msg)
 	}
-
-	newLength := c.estimateLength(compacted)
-	log.Printf("[Compactor] ✅ 压缩完成。上下文长度从 %d 降至 %d 字节。\n", currentLength, newLength)
-
-	return compacted
+	save(out)
 }
 
-// estimateLength 粗略计算当前上下文的长度，这里是字节估算
-func (c *Compactor) estimateLength(msgs []schema.Message) int {
-	length := 0
-	for _, msg := range msgs {
-		length += len(msg.Content)
-		for _, tc := range msg.ToolCalls {
-			length += len(tc.Name) + len(tc.Arguments)
+func clipToolResults(msgs []schema.Message) ([]schema.Message, bool) {
+	out := make([]schema.Message, len(msgs))
+	changed := false
+	for i, msg := range msgs {
+		out[i] = msg
+		if msg.Role != schema.RoleUser || msg.ToolCallID == "" {
+			continue
+		}
+		// 【核心思路】按 rune 留首尾，避免按字节切开多字节汉字。
+		clipped := clipContent(msg.Content, maxToolResultTokens)
+		if clipped != msg.Content {
+			out[i].Content = clipped
+			changed = true
 		}
 	}
-	return length
+	return out, changed
+}
+
+func clipContent(s string, maxTokens int) string {
+	if estimateStringTokens(s) <= maxTokens {
+		return s
+	}
+	runes := []rune(s)
+	half := maxTokens / 2
+	if half < 1 {
+		half = 1
+	}
+	headEnd := runesForTokens(runes, half, false)
+	tailStart := len(runes) - runesForTokens(runes, half, true)
+	if tailStart < headEnd {
+		tailStart = headEnd
+	}
+	return string(runes[:headEnd]) + fmt.Sprintf("\n\n...[内容过长，中间 %d 字已截断]...\n\n", tailStart-headEnd) + string(runes[tailStart:])
+}
+
+// runesForTokens 返回不超过 maxTokens 的 rune 个数。fromEnd 为真时从末尾数。
+func runesForTokens(runes []rune, maxTokens int, fromEnd bool) int {
+	units := 0
+	step := 1
+	i := 0
+	if fromEnd {
+		step = -1
+		i = len(runes) - 1
+	}
+	for n := 0; n < len(runes); n++ {
+		units += unitsOf(runes[i])
+		i += step
+		if (units+charsPerToken-1)/charsPerToken > maxTokens {
+			if n == 0 {
+				return 1
+			}
+			return n
+		}
+	}
+	return len(runes)
+}
+
+func splitHistory(msgs []schema.Message, keepTokens int) (system, head, tail []schema.Message) {
+	rest := msgs
+	if len(msgs) > 0 && msgs[0].Role == schema.RoleSystem {
+		system = []schema.Message{msgs[0]}
+		rest = msgs[1:]
+	}
+	if len(rest) == 0 || keepTokens <= 0 {
+		return system, nil, append([]schema.Message(nil), rest...)
+	}
+
+	tokens := 0
+	cut := 0
+	fitted := false
+	for i := len(rest) - 1; i >= 0; i-- {
+		tokens += estimateMessage(rest[i])
+		cut = i
+		if tokens >= keepTokens {
+			fitted = true
+			break
+		}
+	}
+	if !fitted {
+		cut = 0
+	}
+	cut = alignToolCut(rest, cut)
+	return system, append([]schema.Message(nil), rest[:cut]...), append([]schema.Message(nil), rest[cut:]...)
+}
+
+func alignToolCut(msgs []schema.Message, cut int) int {
+	if cut <= 0 || cut >= len(msgs) {
+		return cut
+	}
+	if msgs[cut].Role != schema.RoleUser || msgs[cut].ToolCallID == "" {
+		return cut
+	}
+	for i := cut - 1; i >= 0; i-- {
+		if msgs[i].Role == schema.RoleAssistant && len(msgs[i].ToolCalls) > 0 {
+			return i
+		}
+	}
+	return 0
+}
+
+func estimateMessages(msgs []schema.Message) int {
+	n := 0
+	for _, msg := range msgs {
+		n += estimateMessage(msg)
+	}
+	return n
+}
+
+func estimateMessage(msg schema.Message) int {
+	n := estimateStringTokens(msg.Content)
+	for _, tc := range msg.ToolCalls {
+		n += estimateStringTokens(tc.Name) + estimateStringTokens(string(tc.Arguments))
+	}
+	return n
+}
+
+func estimateStringTokens(s string) int {
+	if s == "" {
+		return 0
+	}
+	units := 0
+	for _, r := range s {
+		units += unitsOf(r)
+	}
+	return (units + charsPerToken - 1) / charsPerToken
+}
+
+func unitsOf(r rune) int {
+	if isCJK(r) {
+		return charsPerToken
+	}
+	return 1
+}
+
+func isCJK(r rune) bool {
+	switch {
+	case r >= 0x2E80 && r <= 0x9FFF:
+		return true
+	case r >= 0xA000 && r <= 0xA4FF:
+		return true
+	case r >= 0xAC00 && r <= 0xD7AF:
+		return true
+	case r >= 0xF900 && r <= 0xFAFF:
+		return true
+	case r >= 0xFF01 && r <= 0xFF60:
+		return true
+	case r >= 0xFFE0 && r <= 0xFFE6:
+		return true
+	case r >= 0x20000 && r <= 0x2FA1F:
+		return true
+	default:
+		return false
+	}
 }

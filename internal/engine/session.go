@@ -89,6 +89,23 @@ func (s *Session) Bill() observability.Bill {
 
 var _ observability.UsageRecorder = (*Session)(nil)
 
+// History 返回会话历史的副本。
+func (s *Session) History() []schema.Message {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	res := make([]schema.Message, len(s.history))
+	copy(res, s.history)
+	return res
+}
+
+// Replace 用新的历史替换会话。摘要后只保留摘要和近期原文。
+func (s *Session) Replace(msgs []schema.Message) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.history = append([]schema.Message(nil), msgs...)
+	s.UpdatedAt = time.Now()
+}
+
 // GetWorkingMemory 驾驭工程的核心
 // 它不返回全量历史，而是从后往前截取最近的 N 条消息，形成 Agent 的“短期工作记忆”
 // 更完善的做法：Token 感知截断和摘要接力
