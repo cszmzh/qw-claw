@@ -32,7 +32,7 @@ func (rm *RecoveryManager) Inject(code schema.ErrorCode, rawError string) string
 	case schema.ErrCmdNotExecutable:
 		hint = "目标文件没有可执行权限。请使用 `chmod +x` 添加权限，或者通过解释器（如 `bash script.sh`）执行。"
 	case schema.ErrCmdTimeout:
-		hint = "该命令执行被超时强杀。如果它是常驻服务（如 server 或 watch），请将其转入后台执行（例如 `nohup ... &`），不要阻塞主线程。"
+		hint = "该命令执行被超时强杀。如果是编译、测试等确实耗时的命令，可以给 `bash` 传更大的 `timeout`（秒，最多 600）后重试；如果它是常驻服务（如 server 或 watch），请将其转入后台执行（例如 `nohup ... &`），不要阻塞主线程。"
 	case schema.ErrToolNotFound:
 		hint = "你只能调用工具列表中已声明的工具，请检查工具名称拼写，不要编造工具。"
 	case schema.ErrInvalidArgs:

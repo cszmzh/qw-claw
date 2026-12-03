@@ -22,10 +22,8 @@ mcp.json
 # 运行时 Trace（.claw/skills 需要提交，不能整体忽略 .claw/）
 **/.claw/traces/
 
-# 跑分产物
+# 跑分产物（Agent 工作区，不要把题面放进来）
 /workspace/bench/
 
-# 测试与覆盖率
-*.out
-*.test
-coverage.*
+# SWE-bench 评测产出：harness 日志、总报告、补丁、抽取出的题面
+/output/

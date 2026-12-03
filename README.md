@@ -154,6 +154,35 @@ go run ./cmd/bench -model hy4-flash
 
 每个用例在 `workspace/bench/<用例ID>_<时间戳>/` 下独立运行：先执行 SetupScript 准备靶机，再让 Agent 在 MaxTurns 轮内完成任务，最后以 ValidateScript 的退出码判卷。结束后输出通过率、Token 与花费。有失败用例时进程以退出码 1 结束。工作区和 `.claw/traces` 会保留。
 
+### SWE-bench Lite
+
+`scripts/swebench-lite.sh` 跑 SWE-bench Lite 的 test 集（300 题）。传入 `instance_id` 即可：脚本从 `data/swebench/lite/test.jsonl` 取题面，把目标仓库克隆到 `/tmp/swebench/repos/` 并重置到该题的 `base_commit`，再跑 Agent、收补丁、评分。同一条命令再跑会接着上次：已有评分的题跳过，只有补丁、评分中断的题只补评分。`--force` 忽略这些结果，把传入的题从头再跑。
+
+```bash
+# 首次运行会在 output/swebench/.venv 安装评分器；本机还需能跑 Docker
+
+scripts/swebench-lite.sh --list
+scripts/swebench-lite.sh pallets__flask-4045
+scripts/swebench-lite.sh pallets__flask-4045 psf__requests-1724
+scripts/swebench-lite.sh --force pallets__flask-4045
+
+# 按顺序跑完 test 集 300 题
+scripts/swebench-lite.sh $(python3 -c '
+import json
+for line in open("data/swebench/lite/test.jsonl"):
+    print(json.loads(line)["instance_id"])
+')
+```
+
+模型配置复用 `.env` 里的 `API_KEY` 和 `LLM_*`。Agent 以 `-yolo` 运行，不设轮数上限。只认 test 集里的 `instance_id`，dev 题会直接拒绝，也不计入 Lite 分数。一次调用只评传入的题；全量命令会逐题评分，Lite 总分是 300 道里 resolved 的数量除以 300。中途某题克隆或评分失败时，脚本停在该题；再次执行同一条命令会从这题继续。正常结束或中途停下时都会打印成绩单：模型、Agent 名、已评分数量、resolved 跑分，以及 unresolved、空补丁和还没开始的题数。同一题有多次评分时只取最新一次。
+
+| 路径 | 内容 |
+| --- | --- |
+| `output/swebench/prompts/<id>.md` | 抽出的题面 |
+| `output/swebench/preds/<id>.jsonl` | 提交给 harness 的补丁 |
+| `output/swebench/logs/run_evaluation/<run_id>/雪茄/<id>/report.json` | 这一题是否 resolved |
+| `output/swebench/reports/雪茄.<run_id>.json` | 本次评分总表 |
+
 ## 模块说明
 
 - **engine**：主循环。首轮可慢思考，然后带工具行动；没有工具调用时结束。子智能体走单独的循环：每个子智能体独立完成一个问题，读同一工作区的 `AGENTS.md` 与技能，可以改文件但不能再派子智能体；同一回复里的多个子智能体并发执行，不设上限。
