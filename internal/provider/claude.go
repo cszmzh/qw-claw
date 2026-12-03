@@ -46,9 +46,11 @@ func (p *ClaudeProvider) Generate(ctx context.Context, msgs []schema.Message, av
 					anthropic.NewToolResultBlock(msg.ToolCallID, msg.Content, false),
 				))
 			} else {
-				anthropicMsgs = append(anthropicMsgs, anthropic.NewUserMessage(
-					anthropic.NewTextBlock(msg.Content),
-				))
+				blocks := []anthropic.ContentBlockParamUnion{anthropic.NewTextBlock(msg.Content)}
+				for _, img := range msg.Images {
+					blocks = append(blocks, anthropic.NewImageBlockBase64(img.MIME, img.Data))
+				}
+				anthropicMsgs = append(anthropicMsgs, anthropic.NewUserMessage(blocks...))
 			}
 		case schema.RoleAssistant:
 			var blocks []anthropic.ContentBlockParamUnion

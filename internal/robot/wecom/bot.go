@@ -6,11 +6,14 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"strings"
 	"sync"
 
 	"github.com/cszmzh/qw-claw/internal/approval"
 	"github.com/cszmzh/qw-claw/internal/command"
 	"github.com/cszmzh/qw-claw/internal/engine"
+	"github.com/cszmzh/qw-claw/internal/robot/media"
+	"github.com/cszmzh/qw-claw/internal/schema"
 	aibot "github.com/go-sphere/wecom-aibot-go-sdk/aibot"
 )
 
@@ -95,7 +98,42 @@ func (b *WecomBot) Start() {
 
 		// 注意：收到消息后，绝不能阻塞 WebSocket 回调
 		// 为每个请求开启一个独立的 Goroutine 跑 Agent 任务
-		go b.handleAgentRun(frame, sessionID, content)
+		go b.handleAgentRun(frame, sessionID, content, nil)
+	})
+
+	// 监听图片消息
+	b.client.OnMessageImage(func(frame *aibot.WsFrame) {
+		var msg aibot.ImageMessage
+		if err := aibot.ParseMessageBody(frame, &msg); err != nil {
+			log.Printf("[Wecom] 解析图片消息失败: %v\n", err)
+			return
+		}
+		log.Printf("[Wecom] 收到图片消息 (from=%s, chat=%s)\n", msg.From.UserID, msg.ChatID)
+		sessionID := sessionKey(msg.ChatID, msg.From.UserID)
+		go b.handleImageRun(frame, sessionID, "", []aibot.ImageContent{msg.Image})
+	})
+
+	// 监听图文混排消息：文字按顺序拼接，图片单独收集
+	b.client.OnMessageMixed(func(frame *aibot.WsFrame) {
+		var msg aibot.MixedMessage
+		if err := aibot.ParseMessageBody(frame, &msg); err != nil {
+			log.Printf("[Wecom] 解析图文消息失败: %v\n", err)
+			return
+		}
+		var texts []string
+		var images []aibot.ImageContent
+		for _, item := range msg.Mixed.MsgItem {
+			switch {
+			case item.MsgType == string(aibot.MessageTypeText) && item.Text != nil:
+				texts = append(texts, item.Text.Content)
+			case item.MsgType == string(aibot.MessageTypeImage) && item.Image != nil:
+				images = append(images, *item.Image)
+			}
+		}
+		content := strings.Join(texts, "\n")
+		log.Printf("[Wecom] 收到图文消息 (from=%s, chat=%s, images=%d): %s\n", msg.From.UserID, msg.ChatID, len(images), truncateRunes(content, maxLogRunes))
+		sessionID := sessionKey(msg.ChatID, msg.From.UserID)
+		go b.handleImageRun(frame, sessionID, content, images)
 	})
 
 	// 监听卡片按钮点击：按钮 key 即一条完整指令
@@ -222,8 +260,50 @@ func (b *WecomBot) handleCardEvent(frame *aibot.WsFrame) {
 	}
 }
 
+// handleImageRun 下载并校验图片，全部通过后才进入 Agent 循环
+func (b *WecomBot) handleImageRun(frame *aibot.WsFrame, sessionID, prompt string, items []aibot.ImageContent) {
+	images, err := b.loadImages(items)
+	if err != nil {
+		log.Printf("[Wecom] 会话 %s 图片处理失败: %v\n", sessionID, err)
+		(&WecomReporter{client: b.client, frame: frame}).sendMsg(fmt.Sprintf("❌ 图片处理失败: %v", err))
+		return
+	}
+	if strings.TrimSpace(prompt) == "" {
+		if len(images) == 0 {
+			return
+		}
+		prompt = media.ImageOnlyPrompt
+	}
+	b.handleAgentRun(frame, sessionID, prompt, images)
+}
+
+// loadImages 下载解密每张图片，按内容识别格式并检查数量与大小
+func (b *WecomBot) loadImages(items []aibot.ImageContent) ([]schema.Image, error) {
+	if len(items) > media.MaxImages {
+		return nil, fmt.Errorf("一次最多发送 %d 张图片，本次 %d 张", media.MaxImages, len(items))
+	}
+	images := make([]schema.Image, 0, len(items))
+	mimes := make([]string, 0, len(items))
+	for i, item := range items {
+		data, _, err := b.client.DownloadFile(item.URL, item.AesKey)
+		if err != nil {
+			return nil, fmt.Errorf("第 %d 张图片下载失败: %w", i+1, err)
+		}
+		img, err := media.NewImage(data)
+		if err != nil {
+			return nil, fmt.Errorf("第 %d 张%s", i+1, err)
+		}
+		images = append(images, img)
+		mimes = append(mimes, img.MIME)
+	}
+	if len(images) > 0 {
+		log.Printf("[Wecom] 已加载 %d 张图片: %s\n", len(images), strings.Join(mimes, ", "))
+	}
+	return images, nil
+}
+
 // handleAgentRun 是连接企业微信与底层引擎的桥梁
-func (b *WecomBot) handleAgentRun(frame *aibot.WsFrame, sessionID, prompt string) {
+func (b *WecomBot) handleAgentRun(frame *aibot.WsFrame, sessionID, prompt string, images []schema.Image) {
 	// 为当前会话实例化一个专属的 Reporter
 	reporter := &WecomReporter{
 		client: b.client,
@@ -234,7 +314,7 @@ func (b *WecomBot) handleAgentRun(frame *aibot.WsFrame, sessionID, prompt string
 	// 高危操作的审批卡片发回当前会话，按钮点击也只对当前会话生效
 	ctx := approval.WithPrompter(approval.WithSession(context.Background(), sessionID), reporter)
 	// 启动引擎
-	err := b.engine.Run(ctx, session, prompt, reporter)
+	err := b.engine.Run(ctx, session, prompt, images, reporter)
 	if err != nil {
 		log.Printf("[Wecom] 会话 %s 运行失败: %v\n", sessionID, err)
 		reporter.sendMsg(fmt.Sprintf("❌ Agent 运行崩溃: %v", err))

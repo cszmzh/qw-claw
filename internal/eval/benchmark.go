@@ -136,7 +136,7 @@ func (b *BenchmarkRunner) runSingleTest(ctx context.Context, tc TestCase) (res T
 	if maxTurns <= 0 {
 		maxTurns = DefaultMaxTurns
 	}
-	if err := b.engine.Run(engine.WithMaxTurns(ctx, maxTurns), session, tc.TaskPrompt, nil); err != nil {
+	if err := b.engine.Run(engine.WithMaxTurns(ctx, maxTurns), session, tc.TaskPrompt, nil, nil); err != nil {
 		res.ErrorMsg = fmt.Sprintf("Agent 运行失败: %v", err)
 		return res
 	}

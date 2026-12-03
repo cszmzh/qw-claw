@@ -45,8 +45,8 @@ func NewAgentEngine(pool *provider.Pool, r tools.Registry) *AgentEngine {
 }
 
 // Run 启动 Agent 生命周期，输出至 Reporter
-// prompt 会作为本轮用户消息写入 session；同一次 Run 内的工具闭环完整保留在内存上下文中
-func (e *AgentEngine) Run(ctx context.Context, session *Session, prompt string, reporter Reporter) error {
+// prompt 和 images 会作为本轮用户消息写入 session；同一次 Run 内的工具闭环完整保留在内存上下文中
+func (e *AgentEngine) Run(ctx context.Context, session *Session, prompt string, images []schema.Image, reporter Reporter) error {
 	session.runMu.Lock()
 	defer session.runMu.Unlock()
 
@@ -76,6 +76,12 @@ func (e *AgentEngine) Run(ctx context.Context, session *Session, prompt string, 
 	rootSpan.SetAttr("workdir", session.WorkDir)
 	rootSpan.SetAttr("model", settings.Model)
 	rootSpan.SetAttr("mode", string(mode.Mode))
+	if prompt != "" {
+		rootSpan.SetAttr("user_prompt", observability.Truncate(prompt, observability.MaxConversationRunes))
+	}
+	if len(images) > 0 {
+		rootSpan.SetAttr("image_count", len(images))
+	}
 	defer func() {
 		rootSpan.SetAttr("turn_count", turnCount)
 		rootSpan.End()
@@ -95,6 +101,7 @@ func (e *AgentEngine) Run(ctx context.Context, session *Session, prompt string, 
 	session.Append(schema.Message{
 		Role:    schema.RoleUser,
 		Content: prompt,
+		Images:  images,
 	})
 
 	// 根据当前 Session 工作区，动态组装最新的 System Prompt（每次运行重建，不写入历史）
@@ -155,6 +162,7 @@ func (e *AgentEngine) Run(ctx context.Context, session *Session, prompt string, 
 
 			thinkCtx, thinkSpan := observability.StartSpan(turnCtx, "LLM.Thinking")
 			thinkResponse, err := llm.Generate(thinkCtx, planReq, nil)
+			recordConversation(thinkSpan, thinkResponse)
 			thinkSpan.End()
 			if err != nil {
 				turnSpan.SetError(err)
@@ -172,7 +180,7 @@ func (e *AgentEngine) Run(ctx context.Context, session *Session, prompt string, 
 					*thinkResponse,
 					schema.Message{
 						Role:    schema.RoleUser,
-						Content: "现在请按照上述计划，调用工具开始执行；全部完成后直接用文字总结结果，不要再调用工具。",
+						Content: "现在请按照上述计划执行。计划中需要查证或操作时，调用对应工具；不需要工具就能完成的部分，直接用文字完成。全部完成后用文字总结结果，不要再调用工具。",
 					},
 				)
 			}
@@ -191,6 +199,7 @@ func (e *AgentEngine) Run(ctx context.Context, session *Session, prompt string, 
 
 		actCtx, actSpan := observability.StartSpan(turnCtx, "LLM.Action")
 		responseMsg, err := llm.Generate(actCtx, contextHistory, availableTools)
+		recordConversation(actSpan, responseMsg)
 		if err != nil {
 			actSpan.End()
 			turnSpan.SetError(err)
@@ -214,6 +223,9 @@ func (e *AgentEngine) Run(ctx context.Context, session *Session, prompt string, 
 
 		// 3. 结束循环判断，如果没有工具调用则跳出
 		if len(responseMsg.ToolCalls) == 0 {
+			if responseMsg.Content != "" {
+				rootSpan.SetAttr("reply", observability.Truncate(responseMsg.Content, observability.MaxConversationRunes))
+			}
 			log.Println("[Engine] 已完成任务，退出循环")
 			turnSpan.End()
 			break
@@ -221,7 +233,7 @@ func (e *AgentEngine) Run(ctx context.Context, session *Session, prompt string, 
 
 		// 4. 行动（Action）与观察（Observation）
 		// 传入 turnCtx，并发工具的 Span 平行挂在当前 Turn 下
-		log.Printf("[Engine] 模型请求调用 %d 个工具...", len(responseMsg.ToolCalls))
+		log.Printf("[Engine] 🔧 模型请求调用 %d 个工具...", len(responseMsg.ToolCalls))
 		observationMsgs, toolResults := e.execTools(turnCtx, e.registry, responseMsg.ToolCalls, reporter, "")
 		log.Println("[Engine] 所有并发工具执行完毕，开始聚合观察结果 (Observation)...")
 
@@ -245,12 +257,12 @@ var _ tools.AgentRunner = (*AgentEngine)(nil)
 
 // 【核心思路】子智能体容易不调用工具、直接编造结论，System Prompt 必须强制它先搜索再汇报
 const subagentSystemPrompt = `你是一个专门负责深度探索的探路者 (Explorer Subagent)。
-你的任务是根据主架构师的指令，在当前工作区内仔细阅读代码、查阅日志，搜集足够的信息。
+你的任务是根据主助手的指令，在当前工作区内查阅文件、日志和命令输出，搜集足够的信息。
 
 【核心纪律】
-1. 你必须、且只能依靠内置工具（如 bash 的 find/grep，或 read_file）去寻找答案。绝对不允许凭空捏造或猜测！
+1. 你必须、且只能依靠内置工具（如 bash 的 find/grep/curl，或 read_file）去寻找答案。绝对不允许凭空捏造或猜测！
 2. 如果你没有找到确切的答案，你必须继续使用工具深入搜索。
-3. 当且仅当你找到了确切的线索后，停止调用工具，直接输出一段纯文本作为你的终极汇报。主架构师会根据你的汇报来做下一步决策。`
+3. 当且仅当你找到了确切的线索后，停止调用工具，直接输出一段纯文本作为你的终极汇报。主助手会根据你的汇报来做下一步决策。`
 
 // 子智能体最多跑的轮次，防止它自己卡死
 const maxSubTurns = 10
@@ -300,6 +312,7 @@ func (e *AgentEngine) RunSub(ctx context.Context, taskPrompt string, registry to
 		turnSpan.SetAttr("context_message_count", len(contextHistory))
 		actCtx, actSpan := observability.StartSpan(turnCtx, "LLM.Action")
 		responseMsg, err := llm.Generate(actCtx, contextHistory, availableTools)
+		recordConversation(actSpan, responseMsg)
 		if err != nil {
 			actSpan.End()
 			turnSpan.SetError(err)
@@ -329,6 +342,14 @@ func (e *AgentEngine) RunSub(ctx context.Context, taskPrompt string, registry to
 	}
 
 	return "", fmt.Errorf("子智能体探索过于深入，超过 %d 轮被强制召回，请给它更明确的指令", maxSubTurns)
+}
+
+// recordConversation 把模型本轮正文写入 Span。空回复不写，避免链路里出现空白 content。
+func recordConversation(span *observability.Span, msg *schema.Message) {
+	if msg == nil || msg.Content == "" {
+		return
+	}
+	span.SetAttr("content", observability.Truncate(msg.Content, observability.MaxConversationRunes))
 }
 
 // execTools 并发执行一批工具调用，返回按调用顺序排列的观察消息与原始结果。

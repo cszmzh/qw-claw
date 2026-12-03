@@ -89,7 +89,7 @@ func (r *Router) Dispatch(sessionID, workDir, text string) (Reply, bool) {
 
 // Help 列出全部已注册指令
 func (r *Router) Help() string {
-	lines := []string{"可用指令："}
+	lines := []string{"我是雪茄，一个由驾驭工程驱动的 AI 助手。", "可用指令："}
 	for _, name := range r.order {
 		lines = append(lines, fmt.Sprintf("/%s：%s", name, r.cmds[name].desc))
 	}

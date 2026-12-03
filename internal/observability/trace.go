@@ -69,6 +69,10 @@ func (s *Span) SetError(err error) {
 	}
 }
 
+// MaxConversationRunes 写入 Trace 的用户输入与模型回复上限（按字符）。
+// 工具输出仍用更短的预览，避免把命令回显整段塞进链路文件。
+const MaxConversationRunes = 8000
+
 // Truncate 按字符截断，避免把中文切成非法 UTF-8 写进 Trace
 func Truncate(s string, max int) string {
 	runes := []rune(s)

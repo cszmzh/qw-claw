@@ -20,7 +20,7 @@ mcp.json
 /bin/
 
 # 运行时 Trace（.claw/skills 需要提交，不能整体忽略 .claw/）
-.claw/traces/
+**/.claw/traces/
 
 # 跑分产物
 /workspace/bench/

@@ -120,7 +120,7 @@ func runTask(args []string) int {
 
 	// 启动 Main Loop；Trace 由引擎在 Run 结束时导出到 <workDir>/.claw/traces
 	start := time.Now()
-	runErr := eng.Run(ctx, sess, prompt, engine.NewTerminalReporter())
+	runErr := eng.Run(ctx, sess, prompt, nil, engine.NewTerminalReporter())
 
 	bill := sess.Bill()
 	fmt.Println("\n==================================================")

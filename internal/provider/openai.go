@@ -49,6 +49,14 @@ func (p *OpenAIProvider) Generate(ctx context.Context, msgs []schema.Message, av
 			// 需要判断 ToolCallID 是否为空，指定对应某次工具调用
 			if msg.ToolCallID != "" {
 				openaiMsgs = append(openaiMsgs, openai.ToolMessage(msg.Content, msg.ToolCallID))
+			} else if len(msg.Images) > 0 {
+				parts := []openai.ChatCompletionContentPartUnionParam{openai.TextContentPart(msg.Content)}
+				for _, img := range msg.Images {
+					parts = append(parts, openai.ImageContentPart(openai.ChatCompletionContentPartImageImageURLParam{
+						URL: "data:" + img.MIME + ";base64," + img.Data,
+					}))
+				}
+				openaiMsgs = append(openaiMsgs, openai.UserMessage(parts))
 			} else {
 				openaiMsgs = append(openaiMsgs, openai.UserMessage(msg.Content))
 			}

@@ -15,9 +15,10 @@ const (
 	keepRecentTokens    = 20000 // 摘要时原样保留的近期 token
 	maxToolResultTokens = 4000  // 单条工具结果上限，超出则按 rune 留首尾
 	charsPerToken       = 4     // 拉丁文本约 4 个字符 1 个 token；中日韩 1 字 1 token
+	tokensPerImage      = 1600  // 单张图片的粗略 token 估算，按主流模型约 1.2MP 图片计
 )
 
-const summaryInstruction = `请把以上对话压缩成一份中文历史摘要，供后续轮次继续任务。只写摘要本身，不要调用工具。摘要需要包含：目标、已经做出的决定、改过的文件、尚未完成的事项。没有的部分写「无」。`
+const summaryInstruction = `请把以上对话压缩成一份中文历史摘要，供后续轮次继续任务。只写摘要本身，不要调用工具。摘要需要包含：目标、已经做出的决定、做过的事（包括改过的文件或执行过的命令）、尚未完成的事项。没有的部分写「无」。`
 
 // HistoryWriter 在压缩改写了历史时写回会话。子智能体不传。
 type HistoryWriter func(msgs []schema.Message)
@@ -79,7 +80,14 @@ func summarize(ctx context.Context, llm provider.LLMProvider, head []schema.Mess
 		Role:    schema.RoleSystem,
 		Content: "你负责压缩对话历史。只输出摘要，不要调用工具，不要继续执行任务。",
 	})
-	req = append(req, head...)
+	// 摘要只需要文字，图片换成张数说明，不再重发图片字节
+	for _, msg := range head {
+		if len(msg.Images) > 0 {
+			msg.Content += fmt.Sprintf("（含 %d 张图片）", len(msg.Images))
+			msg.Images = nil
+		}
+		req = append(req, msg)
+	}
 	req = append(req, schema.Message{Role: schema.RoleUser, Content: summaryInstruction})
 
 	// 【核心思路】不传工具。否则模型会继续执行任务，而不是停下来写摘要。
@@ -216,7 +224,7 @@ func estimateMessages(msgs []schema.Message) int {
 }
 
 func estimateMessage(msg schema.Message) int {
-	n := estimateStringTokens(msg.Content)
+	n := estimateStringTokens(msg.Content) + len(msg.Images)*tokensPerImage
 	for _, tc := range msg.ToolCalls {
 		n += estimateStringTokens(tc.Name) + estimateStringTokens(string(tc.Arguments))
 	}

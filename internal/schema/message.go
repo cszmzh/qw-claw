@@ -14,6 +14,8 @@ const (
 type Message struct {
 	Role    Role   `json:"Role"`
 	Content string `json:"content"` // 纯文本内容
+	// 用户随消息附带的图片，只在用户消息上使用
+	Images []Image `json:"images,omitempty"`
 
 	// 决定是否要调用工具（要支持并行）
 	ToolCalls []ToolCall `json:"tool_calls,omitempty"`
@@ -23,6 +25,12 @@ type Message struct {
 
 	// 模型回复携带的本次调用 Token 消耗；只用于统计，不参与请求翻译
 	Usage *Usage `json:"usage,omitempty"`
+}
+
+// Image 一张内联图片
+type Image struct {
+	MIME string `json:"mime"` // image/jpeg、image/png、image/gif、image/webp
+	Data string `json:"data"` // 纯 base64，不带 data: 前缀
 }
 
 // Usage 记录单次大模型 API 调用的 Token 消耗
