@@ -1,0 +1,72 @@
+internal/tools/bash.go
+  s_ea4a8163079f6c::t_2555ba91982907 84,87
+  s_ea4a8163079f6c::t_986f1c1eb630b5 85-86
+  s_ea4a8163079f6c::t_c6cc6ad96f4f2b 14-18
+  s_ea4a8163079f6c::t_7cc6834478d8a4 10
+  s_ea4a8163079f6c::t_ccc29f5fcc5b88 32,40-42
+  s_ea4a8163079f6c::t_aaf40bacbbed60 78-79
+  s_ea4a8163079f6c::t_64480ac20e5a9c 97-101
+  s_ea4a8163079f6c::t_1daea9b8f172ab 52-63
+  s_ea4a8163079f6c::t_26534b8e60d91e 43
+.gitignore
+  s_51427c7e9d6d75::t_f299b82d415285 25
+  s_51427c7e9d6d75::t_e1788a4743dbfd 28-29
+scripts/swebench-lite.sh
+  s_51427c7e9d6d75::t_9cf3ea889d6012 22-24
+  s_ea4a8163079f6c::t_ffab534c5059f6 32-37,39
+  s_ea4a8163079f6c::t_9d01092a8daa25 62-78
+  s_ea4a8163079f6c::t_9fe1b5d407a91a 151
+  s_ea4a8163079f6c::t_fe91e5dee81dcc 171,175
+  s_ea4a8163079f6c::t_1646b0011ba790 272
+  s_ea4a8163079f6c::t_7dc6ff91691a79 20
+  s_ea4a8163079f6c::t_1ac8d2f936657c 21,88,168,265,281-282
+  s_ea4a8163079f6c::t_10c9a66a21cc7b 12
+  s_51427c7e9d6d75::t_40fc214661e66b 60
+  s_ea4a8163079f6c::t_eb93b775758119 92
+  s_ea4a8163079f6c::t_06d728a4f548d1 115
+  s_ea4a8163079f6c::t_b92c0f4fd64798 266
+  s_51427c7e9d6d75::t_532f5d7fcb5532 204
+  s_ea4a8163079f6c::t_10517527814e8b 166-167,169-170,172-174,177-186,188-203
+  s_51427c7e9d6d75::t_c722ce782c433e 1-2,5-9,11,13-19,25-31,38,40-59,61,79-81,187,205-255,257-258,260-262,264,267-269,283
+  s_ea4a8163079f6c::t_9d28440f5ac19f 263
+  s_51427c7e9d6d75::t_b526446b355bd2 270-271,274-280
+  s_ea4a8163079f6c::t_e3a1c37fc144f7 176
+  s_ea4a8163079f6c::t_50b2cdd00feb99 256,259
+  s_ea4a8163079f6c::t_1cd9424e8d94f7 3-4,10
+  s_ea4a8163079f6c::t_25488cc50d2a1c 273
+  s_ea4a8163079f6c::t_a20c3f64b53ad2 82-87,89-91,93-114,116-150,152-165
+internal/context/recovery.go
+  s_ea4a8163079f6c::t_11a4b999bc8dd5 35
+README.md
+  s_ea4a8163079f6c::t_fa0d83da53666c 167
+  s_ea4a8163079f6c::t_2633267220f845 157-158,160-161,163-166,175-176,178-182,185
+  s_ea4a8163079f6c::t_af08a7297a071e 168-174
+  s_ea4a8163079f6c::t_fc0a7d7df14451 177
+  s_ea4a8163079f6c::t_33a32f8b1444cb 159
+  s_ea4a8163079f6c::t_e7b20264fb36ee 183-184
+  s_ea4a8163079f6c::t_01ac906eedab32 162
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "08721bd9ec680242e00ee0918aff90d073b84410",
+  "prompts": {},
+  "sessions": {
+    "s_51427c7e9d6d75": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "90e670f1-c6c5-45cd-aefc-8e4b80cb5eea",
+        "model": "grok-4.7"
+      },
+      "human_author": "Zach <cszmzh@gmail.com>"
+    },
+    "s_ea4a8163079f6c": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "2a3a5f35-6ea5-439f-bd5f-0a9252f88147",
+        "model": "grok-4.7"
+      },
+      "human_author": "Zach <cszmzh@gmail.com>"
+    }
+  }
+}
