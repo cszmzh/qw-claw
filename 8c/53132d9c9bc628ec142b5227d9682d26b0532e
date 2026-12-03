@@ -1,0 +1,74 @@
+internal/context/recovery.go
+  s_e15bd40d60f176::t_f2c19fe58c90c8 43
+internal/app/bootstrap.go
+  s_e15bd40d60f176::t_14236d2b1f871d 62-63,66,68
+  s_e15bd40d60f176::t_f3299e0372bb30 1
+internal/tools/subagent.go
+  s_e15bd40d60f176::t_3172586af651e1 45
+  s_e15bd40d60f176::t_2fb13ad21e0cda 19-20
+  s_e15bd40d60f176::t_e8f1ebe1b77c75 36
+  s_e15bd40d60f176::t_10fc562f6ff122 37-39
+  s_e15bd40d60f176::t_3f6cd7878afcc5 68-69
+  s_e15bd40d60f176::t_5da2864c128bb3 76
+README.md
+  s_e15bd40d60f176::t_0f67fb52775309 101-104,108,110-111
+  s_e15bd40d60f176::t_80999def547b7f 130
+  s_e15bd40d60f176::t_8eda9edf59ebb5 114
+  s_d11884d03ab1f0::t_a000592436b2bb 89
+  s_e15bd40d60f176::t_49ac6085809c42 138
+  s_d11884d03ab1f0::t_2839e51f1fcb43 16
+  s_e15bd40d60f176::t_068f8fd8199542 15,17
+  s_d11884d03ab1f0::t_ec213370d1b24e 65,68,70-72,75-76,79
+  s_d11884d03ab1f0::t_63a928f23a4678 7
+  s_e15bd40d60f176::t_6ed21e14c238bc 112
+  s_e15bd40d60f176::t_e34cf0be3d9608 133,136
+  s_d11884d03ab1f0::t_7e21d990e3ec5a 84
+  s_e15bd40d60f176::t_a1a9999e3074bd 95-98,105-107
+  s_e15bd40d60f176::t_601c7c2e25e5af 159
+  s_e15bd40d60f176::t_74dcd7deeac4f8 37
+  s_e15bd40d60f176::t_2a90972880d5b6 113
+cmd/claw/run.go
+  s_d11884d03ab1f0::t_d8baf559e93114 5,20,24-25,29,34,39-40,49-50,110-112,114-116,118-127,129-136,142,151,160-181,183-188,190-194,196-208,210-220,222-227,230-234,236-240,242-244,247-252
+  s_d11884d03ab1f0::t_2d0b5d9fd1aa53 209
+  s_d11884d03ab1f0::t_3f5161d6cf9a4b 221,228-229,235,241,245-246
+  s_d11884d03ab1f0::t_97f9b8ead4a804 182,189,195
+  s_d11884d03ab1f0::t_dc50d5543ea2d2 253
+cmd/claw/main.go
+  s_e15bd40d60f176::t_caed7c22869815 16
+  s_d11884d03ab1f0::t_48d0a7c9e68eb1 15
+internal/engine/loop.go
+  s_e15bd40d60f176::t_deff8e87155cfe 258-263,266-269,272
+  s_e15bd40d60f176::t_83b05e99ef509b 349
+  s_e15bd40d60f176::t_349247e66d8a9a 287-288,290,298
+internal/app/serve.go
+  s_e15bd40d60f176::t_176b4147638d9d 45
+  s_e15bd40d60f176::t_53011ec7055806 20,22,26,39-44,61-62
+cmd/claw/serve.go
+  s_e15bd40d60f176::t_2102556181920b 7,10,17,19,21-26,28,32,34-35,37,40-44,68-86
+  s_e15bd40d60f176::t_d8a60789508167 18,29-31,36,46-56,60-67,88,90-92,94-95
+  s_e15bd40d60f176::t_97badf468d3ead 45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8c53132d9c9bc628ec142b5227d9682d26b0532e",
+  "prompts": {},
+  "sessions": {
+    "s_d11884d03ab1f0": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "8f97ff98-ccf0-4d64-8901-0a9e0d50e057",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Zach <cszmzh@gmail.com>"
+    },
+    "s_e15bd40d60f176": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "6f96a847-6d77-4231-9a72-d17153c2e489",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Zach <cszmzh@gmail.com>"
+    }
+  }
+}
