@@ -40,7 +40,7 @@ func (rm *RecoveryManager) Inject(code schema.ErrorCode, rawError string) string
 	case schema.ErrApprovalRejected:
 		hint = "该操作被系统安全策略或人类管理员拒绝。不要原样重试同一命令，请换用更安全的方案，或直接向用户说明情况并询问下一步。"
 	case schema.ErrSubagentFailed:
-		hint = "子智能体未能完成探索。请把任务拆成范围更小、目标更明确的指令（如指定目录、文件名或关键字）后重新派出，或直接自己使用工具完成。"
+		hint = "子智能体未能完成任务。它可能已经做过部分修改，请先核对现场，再把任务拆成范围更小、目标更明确的指令（如指定文件、服务或进程）后重新派出，或直接自己使用工具完成。"
 	default:
 		return rawError
 	}

@@ -17,12 +17,13 @@ import (
 	"github.com/larksuite/oapi-sdk-go/v3/core/httpserverext"
 )
 
-// ServeConfig 机器人服务的配置，claw serve 与 claw agentops 仅在这些参数上不同
+// ServeConfig 机器人服务的配置
 type ServeConfig struct {
-	Name        string // 日志标识，如 "雪茄" / "AgentOps"
+	Name        string // 日志标识，如 "雪茄" / "雪茄/ops"
 	WorkDir     string // 新会话的默认工作区，projects.json 与 mcp.json 也从这里读取
 	Policy      *approval.Policy
 	DefaultMode engine.Mode
+	Model       string // 新会话的默认模型，须在 LLM_MODEL / LLM_MODELS 中；为空时取 LLM_MODEL
 	FeishuAddr  string // 飞书回调监听地址，默认 ":48080"
 }
 
@@ -35,6 +36,13 @@ func Serve(cfg ServeConfig) {
 
 	// 1. 组装模型池、工具与引擎；高危操作挂起引擎协程，等待用户在聊天中审批
 	pool := BuildPool()
+	model := pool.Default()
+	if cfg.Model != "" {
+		if _, ok := pool.Get(cfg.Model); !ok {
+			log.Fatalf("模型 %s 不在 LLM_MODEL / LLM_MODELS 中，可选: %v", cfg.Model, pool.Models())
+		}
+		model = cfg.Model
+	}
 	approvals := approval.NewManager(10 * time.Minute)
 	eng, closeMCP := BuildEngine(pool, approvals, cfg.Policy, filepath.Join(cfg.WorkDir, "mcp.json"))
 	defer closeMCP()
@@ -50,8 +58,8 @@ func Serve(cfg ServeConfig) {
 	}
 
 	// 2. 新会话的默认模型与模式，可在聊天中通过 /model、/mode 切换
-	engine.GlobalSessionMgr.SetDefaults(engine.Settings{Model: pool.Default(), Mode: cfg.DefaultMode})
-	log.Printf("[Engine] 默认模型：%s，默认模式：%s，可选模型：%v\n", pool.Default(), cfg.DefaultMode, pool.Models())
+	engine.GlobalSessionMgr.SetDefaults(engine.Settings{Model: model, Mode: cfg.DefaultMode})
+	log.Printf("[Engine] 默认模型：%s，默认模式：%s，可选模型：%v\n", model, cfg.DefaultMode, pool.Models())
 
 	cmds := command.NewRouter(engine.GlobalSessionMgr, pool, approvals)
 

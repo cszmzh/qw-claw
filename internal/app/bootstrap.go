@@ -1,4 +1,4 @@
-// Package app 组装 claw 各子命令（run、serve、agentops）共用的组件：模型池、工具、MCP、子智能体、引擎与机器人服务
+// Package app 组装 claw 各子命令（run、serve）共用的组件：模型池、工具、MCP、子智能体、引擎与机器人服务
 package app
 
 import (
@@ -59,11 +59,13 @@ func BuildEngine(pool *provider.Pool, approvals *approval.Manager, policy *appro
 
 	eng := engine.NewAgentEngine(pool, registry)
 
-	// 子智能体的受限注册表：只读文件 + bash 搜索，不含写入类工具与 spawn_subagent
-	// bash 仍可能执行高危命令，因此同样挂载 Middleware 拦截命令
+	// 子智能体的注册表：与主智能体相同的内置工具，挂同一套审批 Middleware；
+	// 不含 spawn_subagent，防止递归派生
 	subRegistry := newRegistry()
 	subRegistry.Register(tools.NewReadFileTool())
+	subRegistry.Register(tools.NewWriteFileTool())
 	subRegistry.Register(tools.NewBashTool())
+	subRegistry.Register(tools.NewEditFileTool())
 	registry.Register(tools.NewSubagentTool(eng, subRegistry))
 
 	return eng, closeMCP

@@ -255,17 +255,21 @@ func (e *AgentEngine) Run(ctx context.Context, session *Session, prompt string, 
 // 编译时类型检查：确保引擎能被 spawn_subagent 工具拉起
 var _ tools.AgentRunner = (*AgentEngine)(nil)
 
-// 【核心思路】子智能体容易不调用工具、直接编造结论，System Prompt 必须强制它先搜索再汇报
-const subagentSystemPrompt = `你是一个专门负责深度探索的探路者 (Explorer Subagent)。
-你的任务是根据主助手的指令，在当前工作区内查阅文件、日志和命令输出，搜集足够的信息。
+// 追加在工作区系统提示之后。工作区守则与技能对子智能体同样生效，这里只补充执行者的职责。
+// 【核心思路】子智能体容易不调用工具、直接编造结论，必须强制它先查证、改完验证再汇报
+const subagentDuty = `
+# 子智能体职责 (Worker Subagent)
+你是主助手派出的执行者，只负责主助手交给你的这一个问题，从排查一直做到修复、验证和汇报。
+其他问题可能正由别的子智能体同时处理。
 
 【核心纪律】
-1. 你必须、且只能依靠内置工具（如 bash 的 find/grep/curl，或 read_file）去寻找答案。绝对不允许凭空捏造或猜测！
-2. 如果你没有找到确切的答案，你必须继续使用工具深入搜索。
-3. 当且仅当你找到了确切的线索后，停止调用工具，直接输出一段纯文本作为你的终极汇报。主助手会根据你的汇报来做下一步决策。`
+1. 只处理派给你的那一题，不碰任务范围以外的文件、服务和进程。
+2. 先用工具查证再动手，绝对不允许凭空捏造或猜测！
+3. 做过修改或执行过修复命令后，必须再用命令验证结果确实生效。
+4. 完成后停止调用工具，用一段纯文本汇报：根因、做过的改动或命令、验证结果、仍未解决的问题。没有把握的地方如实说明，不要编造结果。`
 
 // 子智能体最多跑的轮次，防止它自己卡死
-const maxSubTurns = 10
+const maxSubTurns = 20
 
 // RunSub 是专为 Subagent 拉起的一次性受限循环：不读写任何 Session，打完就跑。
 // 它在主 Run 持有 runMu 期间被工具同步调用，因此不能再加会话锁。
@@ -280,9 +284,10 @@ func (e *AgentEngine) RunSub(ctx context.Context, taskPrompt string, registry to
 	}
 	reporter, _ := ctx.Value(reporterKey{}).(Reporter)
 
-	systemPrompt := subagentSystemPrompt
+	// 与主循环读同一个工作区的 AGENTS.md 与技能；子智能体不做计划模式
+	systemPrompt := subagentDuty
 	if dir, err := tools.WorkDirFrom(ctx); err == nil {
-		systemPrompt += "\n\n当前工作区: " + dir
+		systemPrompt = ctxpkg.NewPromptComposer(dir, false).Build().Content + subagentDuty + "\n\n当前工作区: " + dir
 	}
 	contextHistory := []schema.Message{
 		{Role: schema.RoleSystem, Content: systemPrompt},
@@ -290,7 +295,7 @@ func (e *AgentEngine) RunSub(ctx context.Context, taskPrompt string, registry to
 	}
 
 	injector := NewReminderInjector()
-	// 【核心思路】子智能体只能使用调用方传入的受限工具表，碰不到主注册表里的写入工具
+	// 【核心思路】子智能体只能使用调用方传入的工具表，其中没有 spawn_subagent，无法再派生
 	availableTools := registry.GetAvailableTools()
 
 	for turn := 1; turn <= maxSubTurns; turn++ {
@@ -341,7 +346,7 @@ func (e *AgentEngine) RunSub(ctx context.Context, taskPrompt string, registry to
 		turnSpan.End()
 	}
 
-	return "", fmt.Errorf("子智能体探索过于深入，超过 %d 轮被强制召回，请给它更明确的指令", maxSubTurns)
+	return "", fmt.Errorf("子智能体超过 %d 轮仍未完成，已被强制召回，请给它范围更小、更明确的指令", maxSubTurns)
 }
 
 // recordConversation 把模型本轮正文写入 Span。空回复不写，避免链路里出现空白 content。

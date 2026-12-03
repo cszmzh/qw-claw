@@ -16,8 +16,8 @@ type AgentRunner interface {
 	RunSub(ctx context.Context, taskPrompt string, registry Registry) (string, error)
 }
 
-// SubagentTool 派出子智能体执行探索任务，主上下文只接收它的精炼汇报。
-// registry 不应包含 spawn_subagent 本身和写入类工具，防止子智能体递归派生或改动工作区
+// SubagentTool 派出子智能体独立完成一个问题，主上下文只接收它的汇报。
+// registry 不应包含 spawn_subagent 本身，防止子智能体递归派生
 type SubagentTool struct {
 	runner   AgentRunner
 	registry Registry
@@ -33,14 +33,16 @@ func (t *SubagentTool) Name() string {
 
 func (t *SubagentTool) Definition() schema.ToolDefinition {
 	return schema.ToolDefinition{
-		Name:        t.Name(),
-		Description: "派出一个专门用于深度探索的子智能体。当你需要查阅大量文件、日志，或跨文件查找信息时请调用此工具。它在探索完毕后，会给你返回一份精炼的摘要报告。",
+		Name: t.Name(),
+		Description: "派出一个子智能体独立完成一个问题：排查、修复、验证，最后返回汇报（根因、改动、验证结果、未解决的问题）。" +
+			"有多个互不相关的问题时，在同一条回复里为每个问题各调用一次本工具，它们会同时执行，每份汇报单独返回。" +
+			"同一个文件、同一个服务或同一批进程不要交给两个子智能体，否则会互相覆盖。",
 		InputSchema: map[string]interface{}{
 			"type": "object",
 			"properties": map[string]interface{}{
 				"task_prompt": map[string]interface{}{
 					"type":        "string",
-					"description": "给子智能体下达的明确探索指令。",
+					"description": "交给子智能体的任务：写清要解决的问题、允许操作的范围（涉及哪些文件、服务或进程）和完成标准。",
 				},
 			},
 			"required": []string{"task_prompt"},
@@ -63,12 +65,13 @@ func (t *SubagentTool) Execute(ctx context.Context, args json.RawMessage) (strin
 
 	log.Printf("[Subagent] 主 Agent 发起委派，正在拉起子智能体: %s\n", input.TaskPrompt)
 
-	// 阻塞等待子循环跑完；ctx 中的工作区、审批会话与 Reporter 原样透传给子循环
+	// 只阻塞本次调用；同一回复里的多次调用由主循环的工具批次并发执行，不设上限。
+	// ctx 中的工作区、审批会话与 Reporter 原样透传给子循环
 	summary, err := t.runner.RunSub(ctx, input.TaskPrompt, t.registry)
 	if err != nil {
 		return "", newToolError(schema.ErrSubagentFailed, "子智能体执行失败", err)
 	}
 
 	log.Println("[Subagent] 子智能体任务结束，汇报返回主干")
-	return "【子智能体探索报告】:\n" + summary, nil
+	return "【子智能体汇报】:\n" + summary, nil
 }

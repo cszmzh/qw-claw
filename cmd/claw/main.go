@@ -12,9 +12,8 @@ const usage = `雪茄: 从零打造的 Harness Agent
   claw <command> [选项]
 
 命令:
-  run        在本地工作区执行一次性任务，结束后输出耗时与花费
-  serve      启动飞书 / 企业微信机器人服务
-  agentops   启动运维机器人：ops 审批策略，工作区须包含 AGENTS.md
+  run        在本地工作区执行任务；给出任务描述时执行一次后退出，省略时进入交互模式持续输入
+  serve      启动飞书 / 企业微信机器人服务；claw serve <工作区名> 使用 workspace/<工作区名>，如 claw serve ops
 
 选项:
   -h, --help
@@ -33,8 +32,6 @@ func main() {
 		os.Exit(runTask(os.Args[2:]))
 	case "serve":
 		runServe(os.Args[2:])
-	case "agentops":
-		runAgentOps(os.Args[2:])
 	case "-h", "--help", "help":
 		fmt.Println(usage)
 	default:
