@@ -1,0 +1,110 @@
+internal/provider/openai.go
+  s_230fedc2e842b7::t_1f4abfb23c84f5 52-59
+internal/provider/claude.go
+  s_230fedc2e842b7::t_fd5e94eec6d3b1 49-53
+internal/command/router.go
+  s_9ebeeb76fa47f7::t_d871529bafb9d9 92
+internal/schema/message.go
+  s_230fedc2e842b7::t_287564be985821 30-35
+  s_230fedc2e842b7::t_20a967e063415d 17-18
+internal/robot/feishu/bot.go
+  s_230fedc2e842b7::t_ff4436a7961e38 17
+  s_230fedc2e842b7::t_f0299d687f3076 69-87,89,91,94,97-98,104
+  s_230fedc2e842b7::t_4bc233a8a56ffd 183
+  s_230fedc2e842b7::t_05fc24f9a1cc78 127-149,151-160,163-182,184-201,203-258,260
+  s_230fedc2e842b7::t_1b12e341db8801 272
+  s_230fedc2e842b7::t_df60b790139f99 7,18
+  s_230fedc2e842b7::t_2b977f52a3b8c5 150
+  s_230fedc2e842b7::t_9cb306b782dd78 202
+  s_230fedc2e842b7::t_9ba785f287120b 161-162
+internal/robot/wecom/bot.go
+  s_230fedc2e842b7::t_f22fd0a8775897 9,16
+  s_230fedc2e842b7::t_cc5ded3b21719a 282-283
+  s_230fedc2e842b7::t_3d227d5db9890f 275
+  s_230fedc2e842b7::t_0304615fecc266 293-294,296-297
+  s_230fedc2e842b7::t_e83a2a8181c93b 15
+  s_230fedc2e842b7::t_df45e987f4c5fd 101-136
+  s_230fedc2e842b7::t_ee3ff1bb267026 263-274,276-281,284-291,295,298-304,306
+  s_230fedc2e842b7::t_8bace3ecee3714 317
+  s_230fedc2e842b7::t_c5ba74f845300e 292
+internal/context/compactor.go
+  s_230fedc2e842b7::t_5b8f1bd7c17264 227
+  s_230fedc2e842b7::t_3821bd523d252f 83-90
+  s_230fedc2e842b7::t_eea8071b8174f6 18
+  s_d841eead358de4::t_47f295a8e6ea6f 21
+internal/context/composer.go
+  s_d841eead358de4::t_544653b9f23488 37-40
+  s_d841eead358de4::t_8c3378dddf72fd 41
+cmd/claw/run.go
+  s_230fedc2e842b7::t_39b59a84c97471 123
+internal/engine/loop.go
+  s_e15bd40d60f176::t_10558d05500aee 79-84
+  s_d841eead358de4::t_fc5eeaa9704c89 260,263,265
+  s_230fedc2e842b7::t_03990fda1740d1 48-49
+  s_dff19bab36ed47::t_dad04d39388b49 236
+  s_e15bd40d60f176::t_f66eabe48173aa 226-228
+  s_e15bd40d60f176::t_a03a61f7f6edec 347-354
+  s_e15bd40d60f176::t_a9a59f6e714dc0 315
+  s_230fedc2e842b7::t_0ffe6c19550bf0 104
+  s_d841eead358de4::t_61579c3a1171d5 183
+  s_e15bd40d60f176::t_1acab3ec7d1a8d 202
+  s_e15bd40d60f176::t_897fdb64795d17 165
+internal/eval/benchmark.go
+  s_230fedc2e842b7::t_42a8aa38b81233 139
+internal/robot/media/image.go
+  s_230fedc2e842b7::t_b1ab4509e8ce3b 1-32
+.gitignore
+  s_230fedc2e842b7::t_16cfdcea292bc4 23
+internal/observability/trace.go
+  s_e15bd40d60f176::t_f3f42c1fac6fae 72-75
+internal/tools/subagent.go
+  s_d841eead358de4::t_4c935863d554e1 37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "85fc3503c6168d302cacff6b1d4b8448ec49e8f7",
+  "prompts": {},
+  "sessions": {
+    "s_230fedc2e842b7": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "4ca8f2d4-5e2a-4b16-b097-a0337cd2892e",
+        "model": "grok-4.7"
+      },
+      "human_author": "Zach <cszmzh@gmail.com>"
+    },
+    "s_9ebeeb76fa47f7": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "1d7fe3cb-2819-4f7e-bfbc-e163339a9a52",
+        "model": "grok-4.7"
+      },
+      "human_author": "Zach <cszmzh@gmail.com>"
+    },
+    "s_d841eead358de4": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "c22a47dd-a225-4a53-ac0c-618c7177c7c3",
+        "model": "grok-4.7"
+      },
+      "human_author": "Zach <cszmzh@gmail.com>"
+    },
+    "s_dff19bab36ed47": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "e9c05276-9f90-4b5b-9cb3-bd6fcd26ec46",
+        "model": "grok-4.7"
+      },
+      "human_author": "Zach <cszmzh@gmail.com>"
+    },
+    "s_e15bd40d60f176": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "6f96a847-6d77-4231-9a72-d17153c2e489",
+        "model": "grok-4.7"
+      },
+      "human_author": "Zach <cszmzh@gmail.com>"
+    }
+  }
+}
