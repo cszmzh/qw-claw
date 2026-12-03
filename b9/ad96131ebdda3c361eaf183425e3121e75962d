@@ -1,0 +1,53 @@
+internal/provider/model.go
+  s_e32e25e5a0ec53::t_16aeb07c096596 1-22,41-50
+  s_e32e25e5a0ec53::t_5daeb97055f5fa 23-40
+internal/engine/session.go
+  s_e32e25e5a0ec53::t_455f10f7d799ce 92-108
+internal/observability/tracker.go
+  s_e32e25e5a0ec53::t_6ed5404fd0ba95 27-29
+  s_e32e25e5a0ec53::t_f5a62878448c90 12-13,15,19
+internal/context/compactor.go
+  s_e32e25e5a0ec53::t_5431fd8f404ffd 13,18,26-29,108,111-112,114-115,119-125,165,168-174,177-180,182-193,195-207,216-217,222,232
+  s_e32e25e5a0ec53::t_3f1147e3092a15 35
+  s_e32e25e5a0ec53::t_7dbf6f0d30ca54 56-57
+  s_e32e25e5a0ec53::t_b18de8693a91ca 4,7-9
+  s_e32e25e5a0ec53::t_16f34f17cc8275 118
+  s_e32e25e5a0ec53::t_a81db84f1dc95c 224-231,233-234,242-261
+  s_e32e25e5a0ec53::t_ff62bf9bc2c52a 85
+  s_e32e25e5a0ec53::t_615d3b28557cf5 20-25,32-34,37,41,43-45,49-50,52-54,60-61,63-69,73-74,77-83,86-94,97-105
+  s_e32e25e5a0ec53::t_b2acd554792c21 38,47,58,70
+  s_e32e25e5a0ec53::t_3c9fb394d1d136 72
+  s_e32e25e5a0ec53::t_d82483f76d7460 14-17,36,39-40,42,48,51,59,71,76,96,107,110,126,128-159,161,163-164,167,181,210-211,213-215,218-221,223,235-241
+  s_e32e25e5a0ec53::t_7173dc77a568bd 10
+internal/engine/loop.go
+  s_e32e25e5a0ec53::t_e7e1054933e5ea 184-190,193
+  s_e32e25e5a0ec53::t_faaa6836a0ec23 143-149
+  s_e32e25e5a0ec53::t_251e298b3e9854 289-292,294-300,302
+  s_e32e25e5a0ec53::t_1622cfbd238200 103
+  s_e32e25e5a0ec53::t_0cc9dfc61fa83a 42
+  s_e32e25e5a0ec53::t_77a1ed43308854 142
+  s_e32e25e5a0ec53::t_4f3ee9f19df876 70
+  s_e32e25e5a0ec53::t_6c0afe4a86489e 32
+  s_e32e25e5a0ec53::t_e94c07cd87acc7 19
+  s_e32e25e5a0ec53::t_4d06697bda9c9a 183
+  s_e32e25e5a0ec53::t_0d9bd0d19fa2ac 105
+  s_e32e25e5a0ec53::t_c098251719291a 293
+  s_e32e25e5a0ec53::t_cf3a11857f996d 141
+  s_e32e25e5a0ec53::t_f8932dd5e1c9da 182
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b9ad96131ebdda3c361eaf183425e3121e75962d",
+  "prompts": {},
+  "sessions": {
+    "s_e32e25e5a0ec53": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "589e9897-9ad6-47ea-97fd-8b5a06e4e39d",
+        "model": "grok-4.7"
+      },
+      "human_author": "Zach <cszmzh@gmail.com>"
+    }
+  }
+}
