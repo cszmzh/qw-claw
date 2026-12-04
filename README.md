@@ -187,8 +187,8 @@ for line in open("data/swebench/lite/test.jsonl"):
 
 - **engine**：主循环。首轮可慢思考，然后带工具行动；没有工具调用时结束。子智能体走单独的循环：每个子智能体独立完成一个问题，读同一工作区的 `AGENTS.md` 与技能，可以改文件但不能再派子智能体；同一回复里的多个子智能体并发执行，不设上限。
 - **provider**：按 `LLM_MESSAGE_FORMAT` 选择 OpenAI 或 Anthropic 请求格式，多个模型放在一个池里。
-- **context**：按工作区组装 System Prompt，加载 `AGENTS.md` 和 `.claw/skills/*/SKILL.md`；上下文过长时压缩早期工具输出。
-- **tools**：内置 `bash`、`read_file`、`write_file`、`edit_file`、`spawn_subagent`。工作区有 `mcp.json` 时，按 Streamable HTTP 挂载 MCP 工具。
+- **context**：按工作区组装 System Prompt，加载 `AGENTS.md`；`.claw/skills/*/SKILL.md` 只把名称和触发条件写进提示，正文在模型调用 `skill` 时才加载；上下文过长时压缩早期工具输出。
+- **tools**：内置 `bash`、`read_file`、`write_file`、`edit_file`、`skill`、`spawn_subagent`。工作区有 `mcp.json` 时，按 Streamable HTTP 挂载 MCP 工具。
 - **approval**：工具执行前按策略拦截。`default` 拦截 `rm -r`、`sudo`、`drop`、重定向写入 `.go`；`ops` 额外拦截文件改写和服务启停。
 - **command**：与平台无关的 `/` 指令，由企微、飞书各自渲染成卡片或文本。
 - **robot**：把引擎的慢思考、工具状态和正文发回对应会话。

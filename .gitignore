@@ -27,3 +27,6 @@ mcp.json
 
 # SWE-bench 评测产出：harness 日志、总报告、补丁、抽取出的题面
 /output/
+
+# 分享幻灯片（本地讲稿，不入库）
+/slides/

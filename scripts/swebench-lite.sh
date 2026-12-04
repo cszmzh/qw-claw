@@ -246,14 +246,15 @@ PY
   set -e
   echo ">>> claw exit $claw_status"
 
-  # 已跟踪文件的修改和新文件都收进补丁；.claw 是 trace，不能带上
+  # 已跟踪文件的修改和新文件都收进补丁；.claw 是 trace，不能带上。
+  # 不能用 patch="$(git diff)"：命令替换会删掉末尾换行，git apply 会报 corrupt patch。
   git -C "$dest" add -A
   git -C "$dest" reset -q -- .claw
-  patch="$(git -C "$dest" diff --cached "$base")"
   pred="$PREDS/$id.jsonl"
-  python3 -c '
+  git -C "$dest" diff --cached "$base" | python3 -c '
 import json, sys
-patch, instance_id, path, agent_name = sys.argv[1:]
+patch = sys.stdin.read()
+instance_id, path, agent_name = sys.argv[1:]
 row = {
     "instance_id": instance_id,
     "model_name_or_path": agent_name,
@@ -262,8 +263,22 @@ row = {
 with open(path, "w") as f:
     f.write(json.dumps(row, ensure_ascii=False) + "\n")
 print(f"patch_bytes={len(patch)} -> {path}")
-' "$patch" "$id" "$pred" "$AGENT_NAME"
+' "$id" "$pred" "$AGENT_NAME"
   fi
+
+  # 已经落盘的预测若少了末尾换行，补回去再评分。空补丁保持为空。
+  python3 -c '
+import json, sys
+path = sys.argv[1]
+with open(path) as f:
+    row = json.loads(f.read())
+patch = row.get("model_patch") or ""
+if patch and not patch.endswith("\n"):
+    row["model_patch"] = patch + "\n"
+    with open(path, "w") as f:
+        f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    print(f"restored trailing newline -> {path}")
+' "$pred"
 
   # run_id 必须每次不同，否则 harness 会复用上一次的评分
   run_id="lite-${id}-$(date +%Y%m%d%H%M%S)"

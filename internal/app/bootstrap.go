@@ -54,6 +54,7 @@ func BuildEngine(pool *provider.Pool, approvals *approval.Manager, policy *appro
 	registry.Register(tools.NewWriteFileTool())
 	registry.Register(tools.NewBashTool())
 	registry.Register(tools.NewEditFileTool())
+	registry.Register(tools.NewSkillTool())
 
 	closeMCP := MountMCP(registry, mcpPath)
 
@@ -66,6 +67,7 @@ func BuildEngine(pool *provider.Pool, approvals *approval.Manager, policy *appro
 	subRegistry.Register(tools.NewWriteFileTool())
 	subRegistry.Register(tools.NewBashTool())
 	subRegistry.Register(tools.NewEditFileTool())
+	subRegistry.Register(tools.NewSkillTool())
 	registry.Register(tools.NewSubagentTool(eng, subRegistry))
 
 	return eng, closeMCP

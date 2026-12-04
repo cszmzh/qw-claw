@@ -84,8 +84,8 @@ func (c *PromptComposer) Build() schema.Message {
 		promptBuilder.WriteString("\n```\n")
 	}
 
-	// 3. 动态加载技能外挂 (Skills)
-	skillsContent := c.skillLoader.LoadAll()
+	// 3. 技能目录 (Skills)：只放名称与触发条件，正文由 skill 工具按需加载
+	skillsContent := c.skillLoader.Catalog()
 	if skillsContent != "" {
 		promptBuilder.WriteString(skillsContent)
 	}
