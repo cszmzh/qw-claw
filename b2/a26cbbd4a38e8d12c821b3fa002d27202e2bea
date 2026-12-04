@@ -1,0 +1,42 @@
+scripts/swebench-lite.sh
+  s_f62f180403c30b::t_d77459b905673c 249-250,254,256-257,266,269-281
+  s_f62f180403c30b::t_5d669884fec9d3 282
+internal/context/skill.go
+  s_6325f9facd02c2::t_4b6841288a41aa 18,27-30,36-41,43-67,71-80,82,85,88
+internal/tools/skill.go
+  s_6325f9facd02c2::t_13a27515ee2a5c 1-59
+internal/context/composer.go
+  s_6325f9facd02c2::t_58dc33caa7c129 87-88
+.gitignore
+  s_f62f180403c30b::t_738447334d8381 30-32
+internal/app/bootstrap.go
+  s_6325f9facd02c2::t_b288ab888a982a 70
+  s_6325f9facd02c2::t_b8f7462f9628f1 57
+README.md
+  s_6325f9facd02c2::t_a943eb196f5faa 191
+  s_6325f9facd02c2::t_18f518bb4cedba 190
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b2a26cbbd4a38e8d12c821b3fa002d27202e2bea",
+  "prompts": {},
+  "sessions": {
+    "s_6325f9facd02c2": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "020fffdd-55e0-4b69-b1f2-9edfc803317c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Zach <cszmzh@gmail.com>"
+    },
+    "s_f62f180403c30b": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "1f30ec36-f50c-4065-b424-8a0fe5009fb1",
+        "model": "grok-4.7"
+      },
+      "human_author": "Zach <cszmzh@gmail.com>"
+    }
+  }
+}
